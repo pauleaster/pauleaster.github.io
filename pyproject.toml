@@ -1,0 +1,46 @@
+[build-system]
+requires = ["setuptools>=75,<83"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pauleaster-django-website"
+version = "0.1.0"
+description = "Django migration of pauleaster.dev"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "Django>=5.2.20,<5.3",
+    "Jinja2>=3.1.6,<4",
+    "Markdown>=3.7,<4",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3,<10",
+    "pytest-django>=4.11,<5",
+]
+
+[tool.setuptools]
+include-package-data = false
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["siteproject", "siteproject.*", "website", "website.*"]
+exclude = [
+    "tests",
+    "tests.*",
+    "content",
+    "content.*",
+    "templates",
+    "templates.*",
+    "static",
+    "static.*",
+    "themes",
+    "themes.*",
+]
+namespaces = false
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "siteproject.settings"
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+addopts = "-ra"
