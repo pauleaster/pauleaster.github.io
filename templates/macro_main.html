@@ -1,7 +1,7 @@
 {% macro header(home_url, current_route, header_items) %}
 <!-- It's hack -->
 <header class="header">
-    <nav class="header-nav" itemscope itemtype="http://shema.org/SiteNavigationElement">
+    <nav class="header-nav" itemscope itemtype="https://schema.org/SiteNavigationElement">
         <ul class="header-ul">
             <li class="header-li">
                 <a class="header-a {% if current_route == 'website:home' %} header-active {% endif %} " href="{{ home_url }}" >
@@ -13,10 +13,6 @@
                         </a>
                     </li>
                 {% endfor %}
-                <!-- enable for dev -->
-                <!--
-                <button id="mode" type="button" aria-label="Toggle mode">Dark Mode</button>
-                -->
         </ul>
     </nav>
 </header>
@@ -53,7 +49,7 @@
 {% macro footer() %}
 <footer class="footer">
     <ul>
-        <span class = "footer-span"> Website designed by <a class="footer-a" href="mailto:Paul.John.Easter@gmail.com"> Paul Easter</a>  using <a class="footer-a" href="https://www.getzola.org"> Zola</a> with <a class="footer-a" href="https://www.getzola.org/themes/karzok"> Karzok</a> template </a></span>
+        <span class = "footer-span"> Website designed by <a class="footer-a" href="mailto:Paul.John.Easter@gmail.com"> Paul Easter</a>, based on the <a class="footer-a" href="https://www.getzola.org/themes/karzok"> Karzok</a> theme.</span>
     </ul>
 </footer>
 {% endmacro %}

@@ -4,12 +4,17 @@ from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
 from django.contrib.staticfiles.finders import find
+from django.contrib.staticfiles.views import serve as serve_static
 from django.templatetags.static import static
-from django.test import Client
+from django.template.loader import render_to_string
+from django.test import Client, RequestFactory
 from django.urls import reverse
 
 from tests.page_facts import PageFacts
-from tests.regression_differences import is_removed_baseline_route
+from tests.regression_differences import (
+    APPROVED_PAGE_TITLES,
+    is_removed_baseline_route,
+)
 
 CONTRACT_PATH = Path(__file__).parent / "regression" / "baseline-contract.json"
 CONTRACT = json.loads(CONTRACT_PATH.read_text(encoding="utf-8"))
@@ -39,16 +44,21 @@ def _expected_django_path(baseline_path: str) -> str:
 
 def test_homepage_matches_baseline_contract() -> None:
     content, page = _read_homepage()
-    expected_title = HOME_ROUTE["title"]
+    expected_title = APPROVED_PAGE_TITLES["/"]
     expected_heading = HOME_ROUTE["primary_heading"]
     representative_content = HOME_ROUTE["representative_content"]
     rendered_text = re.sub(r"\s+", " ", " ".join(page.text_parts))
 
-    assert expected_title == ""
     assert " ".join("".join(page.title_parts).split()) == expected_title
     assert " ".join("".join(page.heading_parts).split()) == expected_heading
     assert representative_content in rendered_text
     assert b"Django foundation is running." not in content
+
+
+def test_homepage_does_not_render_content_metrics() -> None:
+    _, page = _read_homepage()
+
+    assert page.sections == []
 
 
 def test_homepage_navigation_matches_contract() -> None:
@@ -80,22 +90,76 @@ def test_homepage_navigation_matches_contract() -> None:
 
 
 def test_homepage_uses_local_static_assets_and_retains_external_cdn_links() -> None:
-    _, page = _read_homepage()
+    content, page = _read_homepage()
     expected_assets = {
         static("favicon.ico"),
         static("main.css"),
-        static("helpers/dark-light-switcher.js"),
     }
 
     assert expected_assets.issubset(
         set(page.stylesheets + page.icons + page.scripts)
     )
+    assert page.icon_attributes[0]["type"] == "image/vnd.microsoft.icon"
+    assert page.header_nav_attributes[0]["itemtype"] == (
+        "https://schema.org/SiteNavigationElement"
+    )
     assert find("favicon.ico")
     assert find("main.css")
-    assert find("helpers/dark-light-switcher.js")
+    assert find("helpers/dark-light-switcher.js") is None
+    assert all("dark-light-switcher.js" not in url for url in page.scripts)
+    assert b'id="mode"' not in content
+    assert b"dark-light-switcher.js" not in content
     for url in page.stylesheets + page.icons + page.scripts:
         assert "pauleaster.dev" not in url
     assert any(url.startswith("https://cdn.jsdelivr.net/") for url in page.stylesheets)
+
+
+def test_footer_attribution_retains_email_and_theme_links() -> None:
+    _, page = _read_homepage()
+
+    assert " ".join("".join(page.footer_text_parts).split()) == (
+        "Website designed by Paul Easter, based on the Karzok theme."
+    )
+    assert [(link["label"].strip(), link["href"]) for link in page.footer_links] == [
+        ("Paul Easter", "mailto:Paul.John.Easter@gmail.com"),
+        ("Karzok", "https://www.getzola.org/themes/karzok"),
+    ]
+
+
+def test_homepage_class_attribute_supports_multiple_classes() -> None:
+    rendered = render_to_string(
+        "index.html",
+        {
+            "current_route": "website:home",
+            "header_items": (),
+            "home_url": "/",
+            "menu_items": (
+                {
+                    "url": "/appdev/",
+                    "text": "Application Development",
+                    "class_name": "first-class second-class",
+                    "alt": "Example description",
+                },
+            ),
+            "static": static,
+        },
+        using="jinja2",
+    )
+    page = PageFacts()
+    page.feed(rendered)
+
+    assert "first-class second-class" in page.paragraph_classes
+
+
+def test_favicon_static_response_uses_ico_content_type() -> None:
+    request = RequestFactory().get(static("favicon.ico"))
+    response = serve_static(request, "favicon.ico", insecure=True)
+
+    try:
+        assert response.status_code == 200
+        assert response["Content-Type"] == "image/vnd.microsoft.icon"
+    finally:
+        response.close()
 
 
 def test_legacy_root_asset_urls_redirect_to_configured_static_urls() -> None:

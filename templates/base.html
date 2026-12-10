@@ -31,7 +31,7 @@
 </script>
             {% endif %}
         {% endblock %}
-        <link rel="shortcut icon" type="image/svg" href="{{ static('favicon.ico') }}">
+        <link rel="shortcut icon" type="image/vnd.microsoft.icon" href="{{ static('favicon.ico') }}">
         <link rel="stylesheet" href="{{ static('main.css') }}">
         <title>{% block htmltitle %} {% endblock %}</title>
         <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/normalize.css/normalize.css">
@@ -45,6 +45,5 @@
         {% block header %}{{ macro_main.header(home_url, current_route, header_items) }}{% endblock %}
         {% block content %}{% endblock %}
         {% block footer %}{{ macro_main.footer() }}{% endblock %}
-        <script src="{{ static('helpers/dark-light-switcher.js') }}"></script>
     </body>
 </html>

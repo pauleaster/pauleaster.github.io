@@ -3,6 +3,7 @@ import tomllib
 from dataclasses import dataclass
 from datetime import date, datetime
 from functools import lru_cache
+from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any, Protocol, TypedDict, cast
 from urllib.parse import urlsplit, urlunsplit
@@ -18,7 +19,6 @@ from django.urls import reverse
 class PageSource:
     slug: str
     path: str
-    legacy_word_count: int | None
     is_contact: bool = False
 
 
@@ -83,13 +83,15 @@ class SiteContent:
 
 
 PAGE_SOURCES = (
-    PageSource("appdev", "content/appdev.md", 1645),
-    PageSource("astrophysics", "content/astrophysics.md", 48),
-    PageSource("datascience", "content/datascience.md", 1401),
-    PageSource("webdevelopment", "content/webdevelopment.md", 212),
-    PageSource("contact", "content/contact/_index.md", None, is_contact=True),
+    PageSource("appdev", "content/appdev.md"),
+    PageSource("astrophysics", "content/astrophysics.md"),
+    PageSource("datascience", "content/datascience.md"),
+    PageSource("webdevelopment", "content/webdevelopment.md"),
+    PageSource("contact", "content/contact/_index.md", is_contact=True),
 )
 
+_WORDS_PER_MINUTE = 200
+_WORD_TOKEN = re.compile(r"\b[\w]+(?:['’][\w]+)*\b")
 _HTML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
 _HTML_URL_ATTRIBUTE = re.compile(
     r"""(?P<prefix>\b(?:href|src)\s*=\s*)(?P<quote>["'])(?P<url>[^"']*)(?P=quote)""",
@@ -112,6 +114,36 @@ _RAW_HTML_BREAK_GROUP = re.compile(
 _PARAGRAPH_BREAK_GROUP = re.compile(r"(?s)<p>((?:\s*<br\s*/?>)+\s*)</p>")
 _CODE_TRAILING_SPACE = re.compile(r"(?m)^( {4}\S.*?)([ \t]+)$")
 _MATH = re.compile(r"(?<!\\)(\${1,2})(.+?)\1")
+
+
+class _RenderedTextParser(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self.text_parts: list[str] = []
+        self._ignored_content_depth = 0
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag in {"script", "style"}:
+            self._ignored_content_depth += 1
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag in {"script", "style"} and self._ignored_content_depth:
+            self._ignored_content_depth -= 1
+
+    def handle_data(self, data: str) -> None:
+        if not self._ignored_content_depth:
+            self.text_parts.append(data)
+
+
+def _count_rendered_words(html: str) -> int:
+    parser = _RenderedTextParser()
+    parser.feed(html)
+    return len(_WORD_TOKEN.findall(" ".join(parser.text_parts)))
+
+
+def _reading_time(word_count: int) -> int:
+    """Estimate minutes at 200 words per minute, rounded up."""
+    return (word_count + _WORDS_PER_MINUTE - 1) // _WORDS_PER_MINUTE
 
 
 def parse_front_matter(
@@ -311,13 +343,10 @@ def _load_page(
 
     if definition.is_contact:
         html, toc = "", ()
-        word_count = reading_time = 0
     else:
         html, toc = _render_markdown(body, route_urls, page_url)
-        if definition.legacy_word_count is None:
-            raise ValueError(f"{definition.path}: missing baseline word count.")
-        word_count = definition.legacy_word_count
-        reading_time = (word_count + 199) // 200
+    word_count = _count_rendered_words(html)
+    reading_time = _reading_time(word_count)
 
     return Page(
         slug=definition.slug,

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% import "macro_main.html" as macro_main %}
 
-{% block htmltitle %} {{ page.title }}{% endblock %}
+{% block htmltitle %} {{ page.title }} {% endblock %}
 
 {% block content %}
 <main class="docs">
@@ -13,7 +13,7 @@
             <li> <span> {{ page.word_count }} words </span></li>
             {% endif %}
             {% if show_reading_time %}
-            <li> <span> {% if page.reading_time > 1 %} {{ page.reading_time }} minutes {% elif page.reading_time == 0 %} less minute {% else %} {{ page.reading_time }} minute {% endif %} to read </span></li>
+            <li><span>{% if page.reading_time > 1 %}{{ page.reading_time }} minutes{% elif page.reading_time == 0 %}less than a minute{% else %}{{ page.reading_time }} minute{% endif %} to read</span></li>
             {% endif %}
             {% if page.date %}
             <li><time> Updated: {{ page.date }}</time></li>

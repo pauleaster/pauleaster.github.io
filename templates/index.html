@@ -1,5 +1,7 @@
 {% extends "base.html" %}
 
+{% block htmltitle %}Paul Easter — Software Engineering{% endblock %}
+
 {% block content %}
     <h1 class="welcome"> Paul Easter's website</h1>
     <p class="welcome-p">
@@ -10,7 +12,7 @@
             <a class="menu-a" href="{{ link.url }}">
                 <div class="menu-div">
                     <h3 class="menu-index"> {{ link.text }} </h3>
-                    <p class={{ link.class_name }}>
+                    <p class="{{ link.class_name }}">
                         {% if link.alt %}
                             {{ link.alt }}
                         {% endif %}

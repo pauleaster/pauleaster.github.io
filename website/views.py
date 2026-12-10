@@ -59,6 +59,26 @@ def pagination_redirect(request: HttpRequest) -> HttpResponse:
     )
 
 
+def page_not_found(request: HttpRequest, exception: Exception) -> HttpResponse:
+    return render(
+        request,
+        "404.html",
+        {
+            "home_url": reverse("website:home"),
+            "current_route": "",
+            "header_items": (
+                {
+                    "text": "Contact",
+                    "route_name": "website:contact",
+                    "url": reverse("website:contact"),
+                },
+            ),
+            "static": static,
+        },
+        status=404,
+    )
+
+
 def _page_context(site: SiteContent, page: Page) -> dict[str, object]:
     context = _shared_context(site, page.route_name)
     context.update(

@@ -6,14 +6,17 @@ from urllib.parse import urlsplit
 import pytest
 from django.contrib.staticfiles.finders import find
 from django.templatetags.static import static
-from django.test import Client, override_settings
+from django.test import Client, RequestFactory, override_settings
+from django.urls import get_script_prefix, reverse, set_script_prefix
 
 from tests.page_facts import PageFacts
 from tests.regression_differences import (
     APPROVED_REMOVED_SECTIONS,
+    APPROVED_PAGE_TITLES,
     REMOVED_BASELINE_ROUTES,
     is_removed_baseline_route,
 )
+from website.content import get_site_content
 
 CONTRACT_PATH = Path(__file__).parent / "regression" / "baseline-contract.json"
 CONTRACT = json.loads(CONTRACT_PATH.read_text(encoding="utf-8"))
@@ -105,11 +108,67 @@ def test_removed_documentation_section_is_absent_from_navigation() -> None:
 
 
 @pytest.mark.parametrize("path", sorted(REMOVED_BASELINE_ROUTES))
-@override_settings(DEBUG=True)
+@override_settings(DEBUG=False)
 def test_removed_documentation_routes_return_404(path: str) -> None:
-    response = Client().get(path, HTTP_HOST="localhost")
+    response = Client(raise_request_exception=False).get(path, HTTP_HOST="localhost")
 
     assert response.status_code == 404
+
+
+@pytest.mark.parametrize("path", ["/unknown-stage-2-route/", "/404.html"])
+@override_settings(DEBUG=False)
+def test_unknown_and_generated_error_document_return_migrated_404(path: str) -> None:
+    response = Client(raise_request_exception=False).get(path, HTTP_HOST="localhost")
+    html = response.content.decode(response.charset or "utf-8")
+    page = PageFacts()
+    page.feed(html)
+
+    assert response.status_code == 404
+    assert response["Content-Type"].startswith("text/html")
+    assert _normalized_text(page.title_parts) == "404 Page Not Found"
+    assert "Sorry, cannot access this page!" in _normalized_text(page.text_parts)
+    assert "The requested page doesn't exist or you don't have access to it." in (
+        _normalized_text(page.text_parts)
+    )
+    assert [link["label"].strip() for link in page.header_links] == ["Home", "Contact"]
+    assert [link["href"] for link in page.header_links] == ["/", "/contact/"]
+    assert any(
+        link["label"].strip() == "Back to the main website" and link["href"] == "/"
+        for link in page.content_links
+    )
+    assert "Traceback" not in html
+    assert "Technical 404" not in html
+
+
+@override_settings(DEBUG=False)
+def test_404_handler_does_not_load_normal_site_content(monkeypatch) -> None:
+    def fail_if_loaded():
+        raise AssertionError("The 404 handler must not load site content.")
+
+    monkeypatch.setattr("website.views.get_site_content", fail_if_loaded)
+    response = Client(raise_request_exception=False).get(
+        "/unknown-stage-2-route/", HTTP_HOST="localhost"
+    )
+
+    assert response.status_code == 404
+    assert b"Back to the main website" in response.content
+
+
+@override_settings(DEBUG=False)
+def test_application_exceptions_remain_500_and_do_not_expose_debug_details(
+    monkeypatch,
+) -> None:
+    def fail_content_load():
+        raise RuntimeError("content loader failure")
+
+    monkeypatch.setattr("website.views.get_site_content", fail_content_load)
+    response = Client(raise_request_exception=False).get(
+        "/appdev/", HTTP_HOST="localhost"
+    )
+
+    assert response.status_code == 500
+    assert b"content loader failure" not in response.content
+    assert b"Traceback" not in response.content
 
 
 def test_content_media_uses_configured_local_static_urls() -> None:
@@ -190,12 +249,13 @@ def test_contact_page_matches_template_output_not_section_markdown() -> None:
     route = next(route for route in CONTRACT["routes"] if route["path"] == "/contact/")
     _, page = _render_path(route["path"])
 
-    assert _normalized_text(page.title_parts) == route["title"]
+    assert _normalized_text(page.title_parts) == APPROVED_PAGE_TITLES["/contact/"]
     assert _normalized_text(page.heading_parts) == route["primary_heading"]
     rendered = _normalized_text(page.text_parts)
     assert "Email:" in rendered
     assert "Phone:" in rendered
     assert "Stuff" not in rendered
+    assert page.sections == []
 
 
 def test_first_pagination_page_preserves_the_meta_refresh_contract() -> None:
@@ -210,3 +270,119 @@ def test_first_pagination_page_preserves_the_meta_refresh_contract() -> None:
     assert refresh["content"] == "0; url=/"
     assert page.canonicals == ["https://pauleaster.dev/"]
     assert [link["href"] for link in page.content_links] == ["/"]
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["/", *(route["path"] for route in CONTENT_ROUTES), "/contact/"],
+)
+def test_shared_header_navigation_and_active_state(path: str) -> None:
+    _, page = _render_path(path)
+    expected_header = CONTRACT["navigation"]["header"]
+
+    assert [link["label"].strip() for link in page.header_links] == [
+        item["text"] for item in expected_header
+    ]
+    assert [link["href"] for link in page.header_links] == [
+        reverse("website:home"),
+        reverse("website:contact"),
+    ]
+    assert all(
+        "pauleaster.dev" not in link["href"] for link in page.header_links
+    )
+
+    active = [
+        "header-active" in link["class"].split() for link in page.header_links
+    ]
+    if path == "/":
+        assert active == [True, False]
+    elif path == "/contact/":
+        assert active == [False, True]
+    else:
+        assert active == [False, False]
+
+
+def test_astrophysics_internal_links_target_data_science() -> None:
+    _, page = _render_path("/astrophysics/")
+    local_links = [
+        link
+        for link in page.content_links
+        if urlsplit(link["href"]).path == reverse("website:datascience")
+    ]
+
+    assert len(local_links) == 2
+    assert all("pauleaster.dev" not in link["href"] for link in local_links)
+
+
+def test_data_science_self_link_preserves_heading_fragment() -> None:
+    _, page = _render_path("/datascience/")
+    self_links = [
+        link
+        for link in page.content_links
+        if urlsplit(link["href"]).path == reverse("website:datascience")
+        and urlsplit(link["href"]).fragment
+        == "principal-components-analysis-and-random-forest-regression"
+    ]
+
+    assert len(self_links) == 1
+    assert (
+        "principal-components-analysis-and-random-forest-regression" in page.ids
+    )
+
+
+@pytest.mark.parametrize("path", ["/appdev/", "/datascience/"])
+def test_internal_static_image_anchors_resolve_from_content_pages(path: str) -> None:
+    _, page = _render_path(path)
+    static_prefix = urlsplit(static("")).path
+    image_sources = {image.get("src") for image in page.images}
+    image_links = {
+        urlsplit(link["href"]).path
+        for link in page.content_links
+        if urlsplit(link["href"]).path.startswith(static_prefix)
+    }
+
+    assert image_sources
+    assert image_sources <= image_links
+    for source in image_sources:
+        assert source is not None
+        asset_path = urlsplit(source).path.removeprefix(static_prefix)
+        assert find(asset_path)
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["/", *(route["path"] for route in CONTENT_ROUTES), "/contact/"],
+)
+def test_retained_page_navigation_has_no_production_origin_urls(path: str) -> None:
+    _, page = _render_path(path)
+    links = (
+        page.header_links
+        + page.sidebar_links
+        + page.toc_links
+        + page.content_links
+    )
+
+    assert all("pauleaster.dev" not in link["href"] for link in links)
+
+
+def test_pagination_redirect_uses_prefix_aware_reversed_home_url() -> None:
+    from website.views import pagination_redirect
+
+    previous_prefix = get_script_prefix()
+    get_site_content.cache_clear()
+    set_script_prefix("/aws/")
+    try:
+        response = pagination_redirect(RequestFactory().get("/aws/page/1/"))
+        page = PageFacts()
+        page.feed(response.content.decode(response.charset or "utf-8"))
+    finally:
+        set_script_prefix(previous_prefix)
+        get_site_content.cache_clear()
+
+    refresh = next(
+        meta
+        for meta in page.metas
+        if (meta.get("http-equiv") or "").lower() == "refresh"
+    )
+    assert refresh["content"] == "0; url=/aws/"
+    assert page.canonicals == ["https://pauleaster.dev/"]

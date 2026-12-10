@@ -17,11 +17,14 @@ class PageFacts(HTMLParser):
         self.ids: set[str] = set()
         self.cards: list[dict[str, str]] = []
         self.header_links: list[dict[str, str]] = []
+        self.header_nav_attributes: list[dict[str, str | None]] = []
         self.sidebar_links: list[dict[str, str]] = []
         self.toc_links: list[dict[str, str]] = []
         self.content_links: list[dict[str, str]] = []
+        self.footer_links: list[dict[str, str]] = []
         self.stylesheets: list[str] = []
         self.icons: list[str] = []
+        self.icon_attributes: list[dict[str, str | None]] = []
         self.scripts: list[str] = []
         self.metas: list[dict[str, str | None]] = []
         self.canonicals: list[str] = []
@@ -30,11 +33,14 @@ class PageFacts(HTMLParser):
         self.sources: list[dict[str, str | None]] = []
         self.forms: list[FormFacts] = []
         self.sections: list[str] = []
+        self.paragraph_classes: list[str] = []
+        self.footer_text_parts: list[str] = []
         self._in_title = False
         self._in_welcome_heading = False
         self._in_card_heading = False
         self._in_header_nav = False
         self._in_sidebar_nav = False
+        self._in_footer = False
         self._in_toc = False
         self._in_sections = False
         self._section_item: list[str] | None = None
@@ -51,11 +57,18 @@ class PageFacts(HTMLParser):
         if element_id:
             self.ids.add(element_id)
 
+        if tag == "footer":
+            self._in_footer = True
+        elif tag == "p":
+            self.paragraph_classes.append(attributes.get("class") or "")
+
         if tag == "title":
             self._in_title = True
         elif tag == "nav":
             self._in_header_nav = "header-nav" in classes
             self._in_sidebar_nav = "sidebar" in classes
+            if self._in_header_nav:
+                self.header_nav_attributes.append(attributes)
         elif tag == "aside" and "toc" in classes:
             self._in_toc = True
         elif tag == "ul" and "sections" in classes:
@@ -88,6 +101,8 @@ class PageFacts(HTMLParser):
                 self._anchor_area = "sidebar"
             elif self._in_toc:
                 self._anchor_area = "toc"
+            elif self._in_footer:
+                self._anchor_area = "footer"
             else:
                 self._anchor_area = "content"
 
@@ -98,6 +113,7 @@ class PageFacts(HTMLParser):
                 self.stylesheets.append(href)
             if "icon" in rel or "shortcut" in rel:
                 self.icons.append(href)
+                self.icon_attributes.append(attributes)
             if "canonical" in rel:
                 self.canonicals.append(href)
         elif tag == "meta":
@@ -120,6 +136,8 @@ class PageFacts(HTMLParser):
         self.text_parts.append(data)
         if self._in_title:
             self.title_parts.append(data)
+        if self._in_footer:
+            self.footer_text_parts.append(data)
         if self._in_welcome_heading:
             self.heading_parts.append(data)
         if self._heading is not None:
@@ -147,6 +165,8 @@ class PageFacts(HTMLParser):
                 self.sidebar_links.append(self._anchor)
             elif self._anchor_area == "toc":
                 self.toc_links.append(self._anchor)
+            elif self._anchor_area == "footer":
+                self.footer_links.append(self._anchor)
             else:
                 self.content_links.append(self._anchor)
             self._anchor = None
@@ -157,6 +177,8 @@ class PageFacts(HTMLParser):
         elif tag == "nav":
             self._in_header_nav = False
             self._in_sidebar_nav = False
+        elif tag == "footer":
+            self._in_footer = False
         elif tag == "aside":
             self._in_toc = False
         elif tag == "ul" and self._in_sections:
