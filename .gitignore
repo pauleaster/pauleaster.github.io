@@ -1,7 +1,41 @@
+# VS Code local settings
+/.vscode/
 *.code-workspace
-public/
-static/favicon_io*
-.vscode/
-unused/
-meta-unused/
-website/
+
+# Python virtual environment
+/.venv/
+
+# Python bytecode and caches
+__pycache__/
+*.py[cod]
+
+# Python packaging
+/build/
+/dist/
+*.egg-info/
+
+# Testing and coverage
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# Static analysis
+.mypy_cache/
+.ruff_cache/
+
+# Django runtime
+/staticfiles/
+/media/
+db.sqlite3
+db.sqlite3-journal
+*.log
+
+# Environment configuration and secrets
+.env
+.env.*
+!.env.example
+
+# Operating system files
+.DS_Store
+Thumbs.db
