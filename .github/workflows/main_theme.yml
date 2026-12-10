@@ -2,11 +2,8 @@ name: Zola on GitHub Pages from master with theme
 
 on:
   push:
-    branches-ignore:
-      - gh-pages
-  pull_request:
-    branches-ignore:
-      - gh-pages
+    branches:
+      - main
   workflow_dispatch:
   repository_dispatch:
     types: [tls-buffer-comm-deploy]
@@ -15,6 +12,7 @@ on:
 jobs:
   build:
     name: Publish site
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
     - name: Checkout main
