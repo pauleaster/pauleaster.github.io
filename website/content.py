@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from functools import lru_cache
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol, TypedDict, cast
 from urllib.parse import urlsplit, urlunsplit
 
 import markdown
@@ -27,6 +27,15 @@ class TOCItem:
     title: str
     anchor: str
     url: str
+
+
+class _TocToken(TypedDict):
+    name: str
+    id: str
+
+
+class _MarkdownWithToc(Protocol):
+    toc_tokens: list[_TocToken]
 
 
 @dataclass(frozen=True)
@@ -78,7 +87,6 @@ PAGE_SOURCES = (
     PageSource("astrophysics", "content/astrophysics.md", 48),
     PageSource("datascience", "content/datascience.md", 1401),
     PageSource("webdevelopment", "content/webdevelopment.md", 212),
-    PageSource("documentation", "content/documentation.md", 9),
     PageSource("contact", "content/contact/_index.md", None, is_contact=True),
 )
 
@@ -161,8 +169,6 @@ def _localize_url(
         target = reverse("website:home")
     elif slug in route_urls:
         target = route_urls[slug]
-    elif slug.startswith("documentation/TLSBufferComm"):
-        target = route_urls["documentation"] + "TLSBufferComm/"
     else:
         asset_path = path.lstrip("/")
         if not asset_path or not find(asset_path):
@@ -253,13 +259,14 @@ def _render_markdown(
     for placeholder, expression in math_expressions.items():
         html = html.replace(placeholder, expression)
 
+    toc_tokens = cast(_MarkdownWithToc, parser).toc_tokens
     toc = tuple(
         TOCItem(
             title=heading["name"],
             anchor=heading["id"],
             url=f"{page_url}#{heading['id']}",
         )
-        for heading in parser.toc_tokens
+        for heading in toc_tokens
     )
     return html, toc
 
@@ -293,13 +300,14 @@ def _load_page(
     title = metadata.get("title")
     weight = metadata.get("weight")
     if not isinstance(title, str) or not isinstance(weight, int):
-        raise ValueError(f"{definition.path}: title and integer weight are required.")
+        raise TypeError(f"{definition.path}: title and integer weight are required.")
 
     route_name = f"website:{definition.slug}"
     page_url = route_urls[definition.slug]
-    extra = metadata.get("extra", {})
-    if not isinstance(extra, dict):
-        raise ValueError(f"{definition.path}: extra front matter must be a table.")
+    extra_value = metadata.get("extra", {})
+    if not isinstance(extra_value, dict):
+        raise TypeError(f"{definition.path}: extra front matter must be a table.")
+    extra = cast(dict[str, Any], extra_value)
 
     if definition.is_contact:
         html, toc = "", ()
@@ -334,7 +342,7 @@ def get_site_content() -> SiteContent:
         config: dict[str, Any] = tomllib.load(config_file)
     base_url = config.get("base_url")
     if not isinstance(base_url, str):
-        raise ValueError("config.toml must define a string base_url.")
+        raise TypeError("config.toml must define a string base_url.")
 
     route_urls = {
         definition.slug: reverse(f"website:{definition.slug}")

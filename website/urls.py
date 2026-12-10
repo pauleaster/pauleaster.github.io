@@ -43,11 +43,5 @@ urlpatterns = [
         {"slug": "webdevelopment"},
         name="webdevelopment",
     ),
-    path(
-        "documentation/",
-        views.content_page,
-        {"slug": "documentation"},
-        name="documentation",
-    ),
     path("contact/", views.contact, name="contact"),
 ]

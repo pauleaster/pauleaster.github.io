@@ -6,14 +6,28 @@ from urllib.parse import urlsplit
 import pytest
 from django.contrib.staticfiles.finders import find
 from django.templatetags.static import static
-from django.test import Client
+from django.test import Client, override_settings
 
 from tests.page_facts import PageFacts
+from tests.regression_differences import (
+    APPROVED_REMOVED_SECTIONS,
+    REMOVED_BASELINE_ROUTES,
+    is_removed_baseline_route,
+)
 
 CONTRACT_PATH = Path(__file__).parent / "regression" / "baseline-contract.json"
 CONTRACT = json.loads(CONTRACT_PATH.read_text(encoding="utf-8"))
 CONTENT_ROUTES = [
-    route for route in CONTRACT["routes"] if "heading_fragment_ids" in route
+    route
+    for route in CONTRACT["routes"]
+    if "heading_fragment_ids" in route
+    and not is_removed_baseline_route(route["path"])
+]
+ACTIVE_PAGE_PATHS = [
+    route["path"]
+    for route in CONTRACT["routes"]
+    if route["source"].startswith("content/")
+    and not is_removed_baseline_route(route["path"])
 ]
 
 
@@ -56,12 +70,46 @@ def test_content_pages_match_baseline_contract(route: dict[str, object]) -> None
 
 
 def test_page_sidebar_order_and_active_route_match_contract() -> None:
-    expected_paths = CONTRACT["navigation"]["page_sidebar_paths_in_order"]
+    expected_paths = [
+        path
+        for path in CONTRACT["navigation"]["page_sidebar_paths_in_order"]
+        if not is_removed_baseline_route(path)
+    ]
 
     for route in CONTENT_ROUTES:
         html, page = _render_path(route["path"])
         assert [link["href"] for link in page.sidebar_links] == expected_paths
         assert html.count("sidebar-link-a__active") == 2
+
+
+@pytest.mark.parametrize("path", ACTIVE_PAGE_PATHS)
+def test_retained_website_pages_return_200(path: str) -> None:
+    response = Client().get(path, HTTP_HOST="localhost")
+
+    assert response.status_code == 200
+
+
+def test_removed_documentation_section_is_absent_from_navigation() -> None:
+    removed_section_paths = set(APPROVED_REMOVED_SECTIONS)
+    _, homepage = _render_path("/")
+    _, content_page = _render_path("/appdev/")
+
+    assert all(
+        urlsplit(card["href"]).path not in removed_section_paths
+        for card in homepage.cards
+    )
+    assert all(
+        urlsplit(link["href"]).path not in removed_section_paths
+        for link in content_page.sidebar_links
+    )
+
+
+@pytest.mark.parametrize("path", sorted(REMOVED_BASELINE_ROUTES))
+@override_settings(DEBUG=True)
+def test_removed_documentation_routes_return_404(path: str) -> None:
+    response = Client().get(path, HTTP_HOST="localhost")
+
+    assert response.status_code == 404
 
 
 def test_content_media_uses_configured_local_static_urls() -> None:

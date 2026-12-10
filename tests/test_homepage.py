@@ -9,6 +9,7 @@ from django.test import Client
 from django.urls import reverse
 
 from tests.page_facts import PageFacts
+from tests.regression_differences import is_removed_baseline_route
 
 CONTRACT_PATH = Path(__file__).parent / "regression" / "baseline-contract.json"
 CONTRACT = json.loads(CONTRACT_PATH.read_text(encoding="utf-8"))
@@ -53,7 +54,11 @@ def test_homepage_matches_baseline_contract() -> None:
 def test_homepage_navigation_matches_contract() -> None:
     _, page = _read_homepage()
     expected_header = CONTRACT["navigation"]["header"]
-    expected_cards = CONTRACT["navigation"]["home_cards_in_order"]
+    expected_cards = [
+        item
+        for item in CONTRACT["navigation"]["home_cards_in_order"]
+        if not is_removed_baseline_route(item["path"])
+    ]
 
     assert [link["label"].strip() for link in page.header_links] == [
         item["text"] for item in expected_header
@@ -64,7 +69,7 @@ def test_homepage_navigation_matches_contract() -> None:
     assert all(
         "pauleaster.dev" not in link["href"] for link in page.header_links
     )
-    assert len(page.cards) == 5
+    assert len(page.cards) == len(expected_cards)
     assert [card["label"].strip() for card in page.cards] == [
         item["text"] for item in expected_cards
     ]
