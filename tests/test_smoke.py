@@ -14,7 +14,8 @@ def test_root_route_returns_200() -> None:
     response = Client().get(reverse("website:home"), HTTP_HOST="localhost")
 
     assert response.status_code == 200
-    assert response.content == b"Django foundation is running."
+    assert response["Content-Type"].startswith("text/html")
+    assert b"Paul Easter's website" in response.content
 
 
 def test_jinja2_backend_renders_template() -> None:
