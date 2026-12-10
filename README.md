@@ -37,8 +37,10 @@ Run the application checks and smoke tests with:
 .venv/bin/python -m pytest
 ```
 
-The homepage uses Django/Jinja2 templates and the menu metadata in
-`config.toml`. Other Zola content pages have not yet been migrated.
+The homepage and Markdown content pages use Django/Jinja2 templates. The
+content loader reads the existing TOML front matter and Markdown files from
+`content/` once per application process. Restart the development server after
+editing content or `config.toml`; automatic content reload is not enabled.
 
 The homepage's compiled `static/main.css` and
 `static/helpers/dark-light-switcher.js` are copied from the generated production

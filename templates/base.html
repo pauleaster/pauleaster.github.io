@@ -8,7 +8,29 @@
         <meta name="MobileOptimized" content="320">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <meta name="referrer" content="no-referrer">
-        {% block math %}{% endblock %}
+        {% block math %}
+            {% if page and page.math_enabled %}
+                <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.15.1/dist/katex.min.css">
+                <script defer src="https://cdn.jsdelivr.net/npm/katex@0.15.1/dist/katex.min.js"></script>
+                <script defer src="https://cdn.jsdelivr.net/npm/katex@0.15.1/dist/contrib/auto-render.min.js"></script>
+                <script defer src="https://cdn.jsdelivr.net/npm/katex@0.15.1/dist/contrib/mathtex-script-type.min.js"></script>
+                <script>
+    document.addEventListener("DOMContentLoaded", function() {
+        renderMathInElement(document.body, {
+          // customised options
+          // • auto-render specific keys, e.g.:
+          delimiters: [
+              {left: '$$', right: '$$', display: true},
+              {left: '$', right: '$', display: false}
+            ],
+          // • rendering keys, e.g.:
+          throwOnError : false,
+          strict: false
+        });
+    });
+</script>
+            {% endif %}
+        {% endblock %}
         <link rel="shortcut icon" type="image/svg" href="{{ static('favicon.ico') }}">
         <link rel="stylesheet" href="{{ static('main.css') }}">
         <title>{% block htmltitle %} {% endblock %}</title>
@@ -20,7 +42,7 @@
         {% block head_extra %}{% endblock %}
     </head>
     <body>
-        {% block header %}{{ macro_main.header(home_url, current_path, header_items) }}{% endblock %}
+        {% block header %}{{ macro_main.header(home_url, current_route, header_items) }}{% endblock %}
         {% block content %}{% endblock %}
         {% block footer %}{{ macro_main.footer() }}{% endblock %}
         <script src="{{ static('helpers/dark-light-switcher.js') }}"></script>

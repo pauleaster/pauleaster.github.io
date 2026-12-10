@@ -1,16 +1,15 @@
-{% macro header(home_url, current_path, header_items) %}
-{% set current_link = current_path.rstrip("/") %}
+{% macro header(home_url, current_route, header_items) %}
 <!-- It's hack -->
 <header class="header">
     <nav class="header-nav" itemscope itemtype="http://shema.org/SiteNavigationElement">
         <ul class="header-ul">
             <li class="header-li">
-                <a class="header-a {% if current_link == home_url.rstrip('/') %} header-active {% endif %} " href="{{ home_url }}" >
+                <a class="header-a {% if current_route == 'website:home' %} header-active {% endif %} " href="{{ home_url }}" >
                     <span class="header-span"> Home
                     </span>
                 </a> </li>
                 {% for item in header_items %}
-                    <li class="header-li"> <a itemprop="url" class="header-a" href="{{ item.path }}"> <span class="header-span"> {{ item.text }} </span>
+                    <li class="header-li"> <a itemprop="url" class="header-a{% if current_route == item.route_name %} header-active {% endif %}" href="{{ item.url }}"> <span class="header-span"> {{ item.text }} </span>
                         </a>
                     </li>
                 {% endfor %}
@@ -21,6 +20,34 @@
         </ul>
     </nav>
 </header>
+{% endmacro %}
+
+{% macro sidebar(pages, contact_page, current_route) %}
+<nav class="sidebar">
+    <ul class="sidebar-ul">
+        {% for page in pages %}
+        <li class="sidebar-pages">
+            <a class="sidebar-link-a" href="{{ page.url }}">
+                <div class="sidebar-link-div{% if current_route == page.route_name %} sidebar-link-a__active{% endif %}"><svg xmlns="http://www.w3.org/2000/svg" width="8" height="8" fill="none" viewBox="0 0 8 8"><circle cx="4" cy="4" r="3" fill="#000"/></svg></div><span class="{% if current_route == page.route_name %}sidebar-link-a__active{% endif %}"> {{ page.title }} </span>
+            </a>
+        </li>
+        {% endfor %}
+        <li class="sidebar-li">
+            <a href="{{ contact_page.url }}"> <span>{{ contact_page.title }}</span> </a>
+        </li>
+    </ul>
+</nav>
+{% endmacro %}
+
+{% macro toc(items) %}
+<aside class="toc">
+    <h3 class="toc-h3"> In this article </h3>
+    <ul class="toc-ul">
+        {% for item in items %}
+        <li class="toc-li "> <a class="toc-a " href="{{ item.url }}"> {{ item.title }} </a></li>
+        {% endfor %}
+    </ul>
+</aside>
 {% endmacro %}
 
 {% macro footer() %}

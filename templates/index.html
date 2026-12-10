@@ -7,7 +7,7 @@
     </p>
     <section class="menu">
         {% for link in menu_items %}
-            <a class="menu-a" href="{{ link.path }}">
+            <a class="menu-a" href="{{ link.url }}">
                 <div class="menu-div">
                     <h3 class="menu-index"> {{ link.text }} </h3>
                     <p class={{ link.class_name }}>

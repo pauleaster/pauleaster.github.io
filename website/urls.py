@@ -18,4 +18,36 @@ urlpatterns = [
         name="legacy-favicon",
     ),
     path("", views.home, name="home"),
+    path("page/1/", views.pagination_redirect, name="first-page"),
+    path(
+        "appdev/",
+        views.content_page,
+        {"slug": "appdev"},
+        name="appdev",
+    ),
+    path(
+        "astrophysics/",
+        views.content_page,
+        {"slug": "astrophysics"},
+        name="astrophysics",
+    ),
+    path(
+        "datascience/",
+        views.content_page,
+        {"slug": "datascience"},
+        name="datascience",
+    ),
+    path(
+        "webdevelopment/",
+        views.content_page,
+        {"slug": "webdevelopment"},
+        name="webdevelopment",
+    ),
+    path(
+        "documentation/",
+        views.content_page,
+        {"slug": "documentation"},
+        name="documentation",
+    ),
+    path("contact/", views.contact, name="contact"),
 ]
