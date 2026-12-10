@@ -1,0 +1,382 @@
+{
+  "contract_version": 1,
+  "provenance": {
+    "repository": "pauleaster/pauleaster.github.io",
+    "baseline_branch": "baseline/zola-production",
+    "baseline_commit": "384538099cdb2a72fdcef21865695a62777916e5",
+    "baseline_date": "2023-07-31",
+    "baseline_commit_message": "Deploy pauleaster/pauleaster.github.io to pauleaster/pauleaster.github.io:gh-pages",
+    "source_content_revision": "ec4cd4bc9b719ab3558e5bf3474b378a50377847",
+    "source_content_note": "The current content, config, templates, Sass and static assets match this source revision; the baseline commit contains generated Pages output.",
+    "theme_submodule_commit": "9c16bdd1a907a214e0534bb9bc60dcd12c5042c9",
+    "baseline_lookup": "Resolve baseline files by this immutable Git commit and the relative paths below (for example git show <commit>:<path>). Tests must not use a developer-specific absolute baseline path.",
+    "http_observation": {
+      "server": "Python SimpleHTTP/0.6 at http://localhost:8080",
+      "observed_status": "The listed generated page, documentation, CSS, JavaScript, robots and sitemap paths returned 200. /rss.xml and an unknown path returned 404.",
+      "limitation": "This static server does not establish GitHub Pages redirect, custom-404, or non-trailing-slash behavior. Do not treat its response behavior as proof of production-host behavior."
+    }
+  },
+  "routes": [
+    {
+      "path": "/",
+      "source": "content/_index.md",
+      "template": "templates/index.html -> themes/karzok/templates/index.html",
+      "baseline_file": "index.html",
+      "observed_http_status": 200,
+      "title": "",
+      "primary_heading": "Paul Easter's website",
+      "representative_content": "Data science, machine learning, application development, web development"
+    },
+    {
+      "path": "/appdev/",
+      "source": "content/appdev.md",
+      "template": "themes/karzok/templates/page.html",
+      "baseline_file": "appdev/index.html",
+      "observed_http_status": 200,
+      "title": "Application development",
+      "primary_heading": "Application development",
+      "representative_content": "Serverless AWS REST framework",
+      "heading_fragment_ids": [
+        "serverless-aws-rest-framework",
+        "upgrading-legacy-code",
+        "rns-code-case-study-c-to-rust",
+        "cpap-medical-data-case-study-python-to-rust"
+      ],
+      "toc_fragment_ids": [
+        "serverless-aws-rest-framework",
+        "upgrading-legacy-code",
+        "rns-code-case-study-c-to-rust",
+        "cpap-medical-data-case-study-python-to-rust"
+      ]
+    },
+    {
+      "path": "/astrophysics/",
+      "source": "content/astrophysics.md",
+      "template": "themes/karzok/templates/page.html",
+      "baseline_file": "astrophysics/index.html",
+      "observed_http_status": 200,
+      "title": "Astrophysics",
+      "primary_heading": "Astrophysics",
+      "representative_content": "See the data science page",
+      "heading_fragment_ids": [],
+      "toc_fragment_ids": []
+    },
+    {
+      "path": "/datascience/",
+      "source": "content/datascience.md",
+      "template": "themes/karzok/templates/page.html",
+      "baseline_file": "datascience/index.html",
+      "observed_http_status": 200,
+      "title": "Data Science",
+      "primary_heading": "Data Science",
+      "representative_content": "Data science and machine learning",
+      "heading_fragment_ids": [
+        "data-science-and-machine-learning",
+        "parameter-estimation-using-bayesian-inference",
+        "hierarchical-machine-learning-model",
+        "principal-components-analysis-and-random-forest-regression",
+        "principal-component-analysis",
+        "random-forest"
+      ],
+      "toc_fragment_ids": [
+        "data-science-and-machine-learning",
+        "parameter-estimation-using-bayesian-inference",
+        "hierarchical-machine-learning-model",
+        "principal-components-analysis-and-random-forest-regression"
+      ],
+      "math": "KaTeX auto-render is enabled for dollar-delimited math on this page."
+    },
+    {
+      "path": "/webdevelopment/",
+      "source": "content/webdevelopment.md",
+      "template": "themes/karzok/templates/page.html",
+      "baseline_file": "webdevelopment/index.html",
+      "observed_http_status": 200,
+      "title": "Web development",
+      "primary_heading": "Web development",
+      "representative_content": "This website",
+      "heading_fragment_ids": [
+        "this-website",
+        "web-servers",
+        "mobile-websites"
+      ],
+      "toc_fragment_ids": [
+        "this-website",
+        "web-servers",
+        "mobile-websites"
+      ]
+    },
+    {
+      "path": "/documentation/",
+      "source": "content/documentation.md",
+      "template": "themes/karzok/templates/page.html",
+      "baseline_file": "documentation/index.html",
+      "observed_http_status": 200,
+      "title": "Software Documentation",
+      "primary_heading": "Software Documentation",
+      "representative_content": "Documentation created by Doxygen",
+      "heading_fragment_ids": [
+        "documentation-created-by-doxygen"
+      ],
+      "toc_fragment_ids": [
+        "documentation-created-by-doxygen"
+      ]
+    },
+    {
+      "path": "/contact/",
+      "source": "content/contact/_index.md",
+      "template": "templates/contact.html -> themes/karzok/templates/index.html",
+      "baseline_file": "contact/index.html",
+      "observed_http_status": 200,
+      "title": "",
+      "primary_heading": "Paul Easter's website",
+      "representative_content": "Contact details are rendered by the custom template.",
+      "source_output_note": "The section Markdown body beginning 'Stuff' is not present in the generated contact page."
+    },
+    {
+      "path": "/documentation/TLSBufferComm/",
+      "source": "Generated Doxygen snapshot, not tracked in the site source tree",
+      "baseline_file": "documentation/TLSBufferComm/index.html",
+      "observed_http_status": 200,
+      "generated_file_count": 123,
+      "representative_paths": [
+        "documentation/TLSBufferComm/index.html",
+        "documentation/TLSBufferComm/search/"
+      ],
+      "preserve_as_static_snapshot": true
+    },
+    {
+      "path": "/page/1/",
+      "source": "Generated from content/_index.md pagination (paginate_by = 5)",
+      "baseline_file": "page/1/index.html",
+      "observed_http_status": 200,
+      "title": "Redirect",
+      "redirect_behavior": {
+        "mechanism": "HTML meta refresh",
+        "delay_seconds": 0,
+        "target_path": "/",
+        "canonical_url": "https://pauleaster.dev/"
+      }
+    },
+    {
+      "path": "/404.html",
+      "source": "templates/404.html",
+      "baseline_file": "404.html",
+      "observed_http_status": 200,
+      "note": "The file itself is served directly by the local static server; custom handling of unknown URLs is host-dependent and was not verified."
+    }
+  ],
+  "navigation": {
+    "header": [
+      {
+        "text": "Home",
+        "path": "/"
+      },
+      {
+        "text": "Contact",
+        "path": "/contact"
+      }
+    ],
+    "home_cards_in_order": [
+      {
+        "text": "Data Science",
+        "path": "/datascience"
+      },
+      {
+        "text": "Web Development",
+        "path": "/webdevelopment"
+      },
+      {
+        "text": "Application development",
+        "path": "/appdev"
+      },
+      {
+        "text": "Astrophysics",
+        "path": "/astrophysics"
+      },
+      {
+        "text": "Software documentation",
+        "path": "/documentation"
+      }
+    ],
+    "page_sidebar_paths_in_order": [
+      "/datascience/",
+      "/appdev/",
+      "/webdevelopment/",
+      "/astrophysics/",
+      "/documentation/",
+      "/contact/"
+    ],
+    "toc_behavior": "TOC links target the recorded heading fragment IDs. The Data Science H2 IDs principal-component-analysis and random-forest are not listed in the TOC."
+  },
+  "aws_demo_form": {
+    "page": "/appdev/",
+    "action": "https://xxw2x1h890.execute-api.ap-southeast-2.amazonaws.com",
+    "method": "GET",
+    "target": "_blank",
+    "inputs": [
+      {
+        "type": "text",
+        "name": "a",
+        "value": "1"
+      },
+      {
+        "type": "text",
+        "name": "b",
+        "value": "2"
+      },
+      {
+        "type": "text",
+        "name": "c",
+        "value": "5"
+      },
+      {
+        "type": "submit"
+      }
+    ],
+    "test_safety": "Assert markup only. Never submit this form or send requests to the endpoint in automated tests."
+  },
+  "static_assets": {
+    "source_paths": [
+      "BWPrimaryFrequency2sigma.jpg",
+      "CNAME",
+      "CPAP_timing_comparison.mov",
+      "CPAP_timing_comparison.mp4",
+      "NewAllMatches35withCoRe.jpg",
+      "PCAUnscaled2Damp.jpg",
+      "PCAUnscaled3Damp.jpg",
+      "RFRReImALF2-q10-M1225-cv.jpg",
+      "RFRelativeLabelImportance.jpg",
+      "abs_velocity_OmegamaxOn2.png",
+      "chevron.svg",
+      "dec_tc10_dist_timeplot_panels.jpg",
+      "favicon.ico",
+      "newFittingFactorHistogram35.jpg",
+      "pressure_OmegamaxOn2.png",
+      "rns_c_version.mov",
+      "rns_c_version.mp4",
+      "rns_rust_version.mov",
+      "rns_rust_version.mp4",
+      "time_freq_0ms_time_freq.png"
+    ],
+    "source_asset_comparison": "All 20 source static files were verified byte-identical to their root-level baseline counterparts.",
+    "generated_dependencies": {
+      "stylesheet": {
+        "path": "main.css",
+        "bytes": 6297,
+        "note": "Compiled from Sass; references ./chevron.svg."
+      },
+      "javascript": [
+        {
+          "path": "helpers/dark-light-switcher.js",
+          "loaded_by_site_pages": true,
+          "active_control": false,
+          "note": "The mode button is commented out, so the script has no active UI to control."
+        },
+        {
+          "path": "elasticlunr.min.js",
+          "bytes": 18052,
+          "referenced_by_site_pages": false
+        },
+        {
+          "path": "search_index.en.js",
+          "bytes": 98979,
+          "referenced_by_site_pages": false
+        }
+      ],
+      "cdn_references": [
+        "https://cdn.jsdelivr.net/npm/normalize.css/normalize.css",
+        "https://cdn.jsdelivr.net/npm/@fontsource/courier-prime/400.css",
+        "https://cdn.jsdelivr.net/npm/@fontsource/inter/400.css",
+        "https://cdn.jsdelivr.net/npm/@fontsource/inter/700.css",
+        "https://cdn.jsdelivr.net/npm/@fontsource/jetbrains-mono/400.css",
+        "https://cdn.jsdelivr.net/npm/katex@0.15.1/dist/katex.min.css",
+        "https://cdn.jsdelivr.net/npm/katex@0.15.1/dist/katex.min.js",
+        "https://cdn.jsdelivr.net/npm/katex@0.15.1/dist/contrib/auto-render.min.js",
+        "https://cdn.jsdelivr.net/npm/katex@0.15.1/dist/contrib/mathtex-script-type.min.js"
+      ],
+      "generated_local_copies_not_referenced_with_localcdn_false": [
+        {
+          "path": "katex/",
+          "files": 209,
+          "bytes": 4256885
+        },
+        {
+          "path": "normalize.css/",
+          "files": 5,
+          "bytes": 20513
+        },
+        {
+          "path": "@fontsource/",
+          "files": 628,
+          "bytes": 9522812
+        }
+      ]
+    }
+  },
+  "generated_outputs": {
+    "robots_txt": {
+      "path": "robots.txt",
+      "observed_http_status": 200,
+      "content": "User-agent: *\nSitemap: https://pauleaster.dev/sitemap.xml"
+    },
+    "sitemap": {
+      "path": "sitemap.xml",
+      "observed_http_status": 200,
+      "absolute_origin": "https://pauleaster.dev",
+      "paths_in_order": [
+        "/",
+        "/appdev/",
+        "/astrophysics/",
+        "/contact/",
+        "/datascience/",
+        "/documentation/",
+        "/page/1/",
+        "/webdevelopment/"
+      ],
+      "note": "Preserve absolute canonical sitemap URLs; do not rewrite them to the local test origin."
+    },
+    "site_search": {
+      "index_path": "search_index.en.js",
+      "library_path": "elasticlunr.min.js",
+      "observed_http_status": 200,
+      "site_ui_found": false,
+      "new_search_functionality": false
+    },
+    "rss": {
+      "paths": [
+        "/rss.xml",
+        "/atom.xml"
+      ],
+      "observed_http_status": 404,
+      "new_rss_functionality": false
+    }
+  },
+  "comparison": {
+    "baseline_html_paths_are_relative": true,
+    "direct_comparison": "Compare generated HTML against the baseline files at their relative paths in the pinned baseline commit. Do not copy the generated site into this repository.",
+    "allowed_url_normalization": "For HTML href/src values only, translate exact same-origin https://pauleaster.dev URLs to their equivalent local-origin paths. Preserve paths, trailing slashes, queries and fragments. Normalize the /page/1/ meta-refresh target to / for local comparison.",
+    "absolute_urls_to_keep_distinct": [
+      "The /page/1/ canonical link",
+      "robots.txt and sitemap.xml URLs",
+      "The AWS form action",
+      "All third-party CDN URLs and other external links"
+    ],
+    "whitespace": "Initially normalize line endings only. Preserve text content, attributes, node order and fragment IDs. If a diff demonstrates indentation-only differences, normalize only those formatting nodes after confirming they do not alter rendered text.",
+    "do_not_normalize": [
+      "Page text or Markdown output",
+      "Heading IDs or table-of-contents links",
+      "Form attributes or input values",
+      "Navigation order",
+      "External resource URLs",
+      "Canonical URLs or sitemap entries"
+    ]
+  },
+  "known_absences_or_limits": [
+    "No site-level search interface was found; the generated search index and library are not referenced by site HTML.",
+    "The theme dark-mode script is loaded, but its button is commented out and the script is inactive.",
+    "RSS and Atom endpoints are absent.",
+    "The baseline local HTTP server does not prove GitHub Pages rewrite or custom-404 behavior.",
+    "No fenced code blocks or shortcode invocations occur in the current Markdown."
+  ]
+}
