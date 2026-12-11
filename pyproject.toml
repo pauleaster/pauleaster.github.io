@@ -9,8 +9,10 @@ description = "Django migration of pauleaster.dev"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "Django>=5.2.20,<5.3",
+    "gunicorn>=27.0.1,<28",
     "Jinja2>=3.1.6,<4",
     "Markdown>=3.7,<4",
+    "whitenoise>=6.12,<6.13",
 ]
 
 [project.optional-dependencies]

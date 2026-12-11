@@ -1,6 +1,8 @@
 import json
+import logging
 import re
 from pathlib import Path
+from typing import TypedDict
 from urllib.parse import urlsplit
 
 import pytest
@@ -11,8 +13,8 @@ from django.urls import get_script_prefix, reverse, set_script_prefix
 
 from tests.page_facts import PageFacts
 from tests.regression_differences import (
-    APPROVED_REMOVED_SECTIONS,
     APPROVED_PAGE_TITLES,
+    APPROVED_REMOVED_SECTIONS,
     REMOVED_BASELINE_ROUTES,
     is_removed_baseline_route,
 )
@@ -20,13 +22,25 @@ from website.content import get_site_content
 
 CONTRACT_PATH = Path(__file__).parent / "regression" / "baseline-contract.json"
 CONTRACT = json.loads(CONTRACT_PATH.read_text(encoding="utf-8"))
-CONTENT_ROUTES = [
+
+
+class ContentRoute(TypedDict):
+    path: str
+    source: str
+    title: str
+    primary_heading: str
+    representative_content: str
+    heading_fragment_ids: list[str]
+    toc_fragment_ids: list[str]
+
+
+CONTENT_ROUTES: list[ContentRoute] = [
     route
     for route in CONTRACT["routes"]
     if "heading_fragment_ids" in route
     and not is_removed_baseline_route(route["path"])
 ]
-ACTIVE_PAGE_PATHS = [
+ACTIVE_PAGE_PATHS: list[str] = [
     route["path"]
     for route in CONTRACT["routes"]
     if route["source"].startswith("content/")
@@ -49,8 +63,12 @@ def _normalized_text(parts: list[str]) -> str:
     return re.sub(r"\s+", " ", " ".join(parts)).strip()
 
 
-@pytest.mark.parametrize("route", CONTENT_ROUTES, ids=lambda route: route["path"])
-def test_content_pages_match_baseline_contract(route: dict[str, object]) -> None:
+@pytest.mark.parametrize(
+    "route",
+    CONTENT_ROUTES,
+    ids=[route["path"] for route in CONTENT_ROUTES],
+)
+def test_content_pages_match_baseline_contract(route: ContentRoute) -> None:
     html, page = _render_path(route["path"])
 
     assert _normalized_text(page.title_parts) == route["title"]
@@ -141,7 +159,9 @@ def test_unknown_and_generated_error_document_return_migrated_404(path: str) -> 
 
 
 @override_settings(DEBUG=False)
-def test_404_handler_does_not_load_normal_site_content(monkeypatch) -> None:
+def test_404_handler_does_not_load_normal_site_content(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     def fail_if_loaded():
         raise AssertionError("The 404 handler must not load site content.")
 
@@ -156,19 +176,36 @@ def test_404_handler_does_not_load_normal_site_content(monkeypatch) -> None:
 
 @override_settings(DEBUG=False)
 def test_application_exceptions_remain_500_and_do_not_expose_debug_details(
-    monkeypatch,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     def fail_content_load():
         raise RuntimeError("content loader failure")
 
     monkeypatch.setattr("website.views.get_site_content", fail_content_load)
-    response = Client(raise_request_exception=False).get(
-        "/appdev/", HTTP_HOST="localhost"
-    )
+    request_logger = logging.getLogger("django.request")
+    request_logger.addHandler(caplog.handler)
+    try:
+        response = Client(raise_request_exception=False).get(
+            "/appdev/", HTTP_HOST="localhost"
+        )
+    finally:
+        request_logger.removeHandler(caplog.handler)
 
     assert response.status_code == 500
     assert b"content loader failure" not in response.content
     assert b"Traceback" not in response.content
+    logged_exceptions = [
+        record
+        for record in caplog.records
+        if record.name == "django.request" and record.exc_info
+    ]
+    assert len(logged_exceptions) == 1
+    exception_info = logged_exceptions[0].exc_info
+    assert isinstance(exception_info, tuple)
+    exception = exception_info[1]
+    assert isinstance(exception, RuntimeError)
+    assert str(exception) == "content loader failure"
 
 
 def test_content_media_uses_configured_local_static_urls() -> None:
@@ -190,7 +227,9 @@ def test_appdev_aws_demo_markup_matches_contract_without_submission() -> None:
     form = page.forms[0]
     attributes = form["attrs"]
     assert attributes["action"] == expected["action"]
-    assert attributes["method"].upper() == expected["method"]
+    method = attributes.get("method")
+    assert method is not None
+    assert method.upper() == expected["method"]
     assert attributes["target"] == expected["target"]
     inputs = form["inputs"]
     assert [

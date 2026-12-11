@@ -86,3 +86,68 @@ Its SHA-256 hash is
 inactive dark-mode helper from the baseline was intentionally not retained.
 The favicon and `chevron.svg` remain the existing source assets; both were
 verified byte-identical to the baseline.
+
+### Production runtime preparation (INV-04)
+
+The production runtime dependencies are Gunicorn (`gunicorn>=27.0.1,<28`) and
+WhiteNoise (`whitenoise>=6.12,<6.13`). Gunicorn serves the existing WSGI
+application; WhiteNoise serves files collected from the existing `static/`
+directory into `STATIC_ROOT`. The source `static/` directory must remain in the
+container because the content loader uses Django's staticfiles finders while
+rewriting Markdown media URLs. Do not use manifest storage or fingerprinted
+URLs for this initial deployment.
+
+The intended startup command is:
+
+```sh
+exec gunicorn --bind "0.0.0.0:${PORT:-8080}" \
+  --workers 1 --worker-class gthread --threads 4 \
+  --timeout 60 --graceful-timeout 8 \
+  --error-logfile - --capture-output \
+  siteproject.wsgi:application
+```
+
+Gunicorn access logging is left disabled because Cloud Run records HTTP
+request logs. The eventual container must use an exec-based startup so
+Gunicorn receives termination signals. The production container must run
+`collectstatic --noinput` during its build; that command imports Django
+settings, so provide a clearly non-secret, command-scoped key rather than the
+production secret:
+
+```sh
+DJANGO_SECRET_KEY=build-only-non-secret-placeholder \
+DJANGO_DEBUG=False \
+DJANGO_ALLOWED_HOSTS=localhost \
+.venv/bin/python manage.py collectstatic --noinput
+```
+
+The value above is only to permit settings initialization during collection.
+Do not pass the runtime secret through a Docker build argument, persistent
+image environment variable, or build configuration.
+
+| Environment variable | Development/default | Production |
+|---|---|---|
+| `DJANGO_SECRET_KEY` | Required; supply a fresh local value | Required; inject a strong value at runtime from Secret Manager |
+| `DJANGO_DEBUG` | Defaults to `False`; use `1` for local development | Set to `False` |
+| `DJANGO_ALLOWED_HOSTS` | Defaults to `localhost,127.0.0.1` | Exact Cloud Run hostname, without scheme or path; no wildcard |
+| `DJANGO_STATIC_URL` | Defaults to `/static/` | Keep `/static/` for the initial deployment |
+| `DJANGO_TRUSTED_PROXY_SSL_HEADER` | Defaults to `False` | Set to `True` behind Cloud Run's trusted proxy |
+| `PORT` | Gunicorn fallback is `8080` | Supplied by Cloud Run; Gunicorn binds to this value |
+
+Only enable `DJANGO_TRUSTED_PROXY_SSL_HEADER` when the trusted proxy sanitizes
+and sets `X-Forwarded-Proto`. Django then recognizes HTTPS after TLS
+termination. Production HSTS uses a one-year max age without subdomain or
+preload directives; it is disabled when `DJANGO_DEBUG=True`. Leave
+`SECURE_SSL_REDIRECT` disabled for Cloud Run because its external endpoint
+redirects HTTP to HTTPS. Django's deployment check cannot know that the
+hosting layer performs this redirect, so its SSL-redirect warning is expected.
+
+Use the existing homepage as the eventual Cloud Run HTTP startup probe; no
+separate health endpoint is needed. The probe must send a `Host` header matching
+`DJANGO_ALLOWED_HOSTS`, and the service hostname and allowlist must be
+configured together. For the container stage (INV-05), use a Python 3.12 slim
+Linux/amd64 image, run as non-root, install runtime dependencies from
+`pyproject.toml`, and include the application packages, templates, Markdown
+content, `config.toml`, original static assets and collected static assets.
+Include the Karzok theme license and applicable attribution notices, but not
+the theme source; inject the production secret only at runtime.
