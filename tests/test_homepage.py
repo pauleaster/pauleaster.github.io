@@ -5,8 +5,8 @@ from urllib.parse import urljoin, urlsplit
 
 from django.contrib.staticfiles.finders import find
 from django.contrib.staticfiles.views import serve as serve_static
-from django.templatetags.static import static
 from django.template.loader import render_to_string
+from django.templatetags.static import static
 from django.test import Client, RequestFactory
 from django.urls import reverse
 

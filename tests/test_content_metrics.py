@@ -6,8 +6,8 @@ from django.template.loader import render_to_string
 from django.templatetags.static import static
 from django.test import Client, override_settings
 
-import website.content as content
 from tests.page_facts import PageFacts
+from website import content
 from website.content import (
     PageSource,
     _count_rendered_words,
