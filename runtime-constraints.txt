@@ -1,0 +1,9 @@
+# Exact runtime versions verified in the Python 3.12 environment.
+asgiref==3.13.0
+Django==5.2.20
+gunicorn==27.0.1
+Jinja2==3.1.6
+Markdown==3.11.4
+MarkupSafe==3.0.4
+sqlparse==0.6.1
+whitenoise==6.12.0

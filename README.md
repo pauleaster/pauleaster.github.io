@@ -103,13 +103,18 @@ The intended startup command is:
 exec gunicorn --bind "0.0.0.0:${PORT:-8080}" \
   --workers 1 --worker-class gthread --threads 4 \
   --timeout 60 --graceful-timeout 8 \
-  --error-logfile - --capture-output \
+  --error-logfile - --capture-output --no-control-socket \
   siteproject.wsgi:application
 ```
 
+The optional Gunicorn control socket is disabled because the container's
+non-root account has no writable home directory. Gunicorn 27.0.1 supports
+`--no-control-socket`. The initial local container logged a control-server
+permission error for `/nonexistent`, but continued serving requests; this
+option prevents that unnecessary socket attempt in the next image build.
 Gunicorn access logging is left disabled because Cloud Run records HTTP
-request logs. The eventual container must use an exec-based startup so
-Gunicorn receives termination signals. The production container must run
+request logs. The container uses an exec-based startup so Gunicorn receives
+termination signals. The production container must run
 `collectstatic --noinput` during its build; that command imports Django
 settings, so provide a clearly non-secret, command-scoped key rather than the
 production secret:
@@ -145,9 +150,130 @@ hosting layer performs this redirect, so its SSL-redirect warning is expected.
 Use the existing homepage as the eventual Cloud Run HTTP startup probe; no
 separate health endpoint is needed. The probe must send a `Host` header matching
 `DJANGO_ALLOWED_HOSTS`, and the service hostname and allowlist must be
-configured together. For the container stage (INV-05), use a Python 3.12 slim
-Linux/amd64 image, run as non-root, install runtime dependencies from
-`pyproject.toml`, and include the application packages, templates, Markdown
-content, `config.toml`, original static assets and collected static assets.
-Include the Karzok theme license and applicable attribution notices, but not
-the theme source; inject the production secret only at runtime.
+configured together.
+
+### Docker image (INV-05)
+
+The single-stage Dockerfile builds for Linux/amd64 on the official
+`python:3.12.16-slim-trixie` image, pinned to verified manifest digest
+`sha256:4a68d3169325c47e1bafbb86425220f03fbdff6f079a419e8d39407183288217`,
+and applies available Debian package
+updates during the build, installs the project editably from
+`pyproject.toml` without development extras, collects static files at build
+time using a non-secret placeholder, and runs Gunicorn as UID/GID 10001. The
+restricted `.dockerignore` retains the application, content, templates,
+configuration, original static assets and `themes/karzok/LICENSE`; the theme
+source, tests, `.env` files, local environments and generated `staticfiles/`
+are excluded. Keep the initialized Karzok submodule available so its licence
+can be copied into the image.
+
+`runtime-constraints.txt` pins the eight runtime dependency versions verified
+locally; `pyproject.toml` remains the authoritative dependency declaration.
+The release-candidate pipless Linux/amd64 image ID is
+`sha256:0714213fc948a701a97552e1d357b70db22a2a9298a114b1fdc118986027be99`.
+Its final Scout scan reported 0 critical, 1 high, 1 medium and 27 low
+vulnerabilities (29 total, 132 indexed packages, 90 MB), with no reported
+fixable vulnerabilities or Python package findings. Scout package locations
+and pip's
+[vendoring manifest](https://raw.githubusercontent.com/pypa/pip/26.2/src/pip/_vendor/vendor.txt)
+identified the additional certifi, msgpack, urllib3 and setuptools findings
+as pip-vendored components listed in
+`pip/_vendor/bom.cdx.json`, not independent application runtime packages.
+The eight pinned application dependencies had no reported findings. The
+five fixable OpenSSL/glibc high findings were resolved by Debian package
+updates.
+
+Pip is needed to install dependencies and the editable application during
+image construction, but the application imports and Gunicorn startup do not
+use pip at runtime. The Dockerfile retains pip 26.2.0 for that build step, then
+uninstalls it and removes Python's bundled `ensurepip` pip wheel in the same
+`RUN` instruction. This removes pip's unnecessary vendored tooling from the
+merged runtime filesystem without changing vendored package contents or the
+application dependencies. Runtime verification confirmed that `pip` is neither
+importable nor executable, no bundled pip wheel remains, the editable finder
+maps application imports to `/app`, and `collectstatic` had succeeded during
+the owner-managed build.
+
+The pip findings affect packages used while pip performs build-time
+installation; removing pip reduces their runtime exposure but does not
+eliminate build-time exposure. The pinned base image's lower layers still
+contain their original pip and ensurepip wheel bytes; the Dockerfile cleanup
+hides those paths in the merged runtime filesystem but cannot erase inherited
+layer data. The final Scout scan confirms the pip-vendored findings are no
+longer reported; this does not remove their bytes from inherited layers.
+
+The remaining high finding is CVE-2026-148636 in Debian's Perl package; the
+[Debian tracker](https://security-tracker.debian.org/tracker/CVE-2026-148636)
+has not published a Trixie fix and classifies the issue as minor. The
+[upstream CPAN advisory](https://lists.security.metacpan.org/cve-announce/msg/45730513/)
+describes CPU exhaustion when CPAN::Meta::YAML parses an attacker-controlled
+YAML document. This application reads packaged Markdown and TOML content and
+has no Perl or YAML parsing path, so no direct request-to-vulnerable-parser
+path was identified. The Perl package remains in the image; treat the finding
+as a residual risk if future code or operational tooling parses untrusted YAML.
+Do not remove the package as part of this deployment work.
+
+The scan also reported one medium finding, CVE-2025-45582, in Debian's `tar`
+package without a reported fix, plus 27 low-severity findings.
+
+The digest-pinned base reference prevents the Dockerfile from silently
+following a changed tag:
+
+```sh
+docker build --pull --no-cache --platform=linux/amd64 \
+  --tag pauleaster-django:inv05-trixie .
+docker scout cves --platform linux/amd64 pauleaster-django:inv05-trixie
+```
+
+For a local production-mode check, this command generates a disposable
+runtime-only secret and publishes container port 8080 only on host loopback
+port 8002. Configure production secrets separately at runtime; do not put
+them in the image or build arguments.
+
+```sh
+DJANGO_SECRET_KEY="$(.venv/bin/python -c 'import secrets; print(secrets.token_urlsafe(50))')" \
+docker run --name pauleaster-django-inv05-trixie \
+  --publish 127.0.0.1:8002:8080 \
+  --env DJANGO_SECRET_KEY \
+  --env DJANGO_DEBUG=False \
+  --env DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1 \
+  --env DJANGO_STATIC_URL=/static/ \
+  --env DJANGO_TRUSTED_PROXY_SSL_HEADER=True \
+  --env PORT=8080 \
+  pauleaster-django:inv05-trixie
+```
+
+Check the image identity and configured non-root account with
+`docker image inspect` and `docker exec pauleaster-django-inv05-trixie id`. The
+existing environment-variable contract above applies; the local command
+supplies the temporary key at runtime. After startup, use
+`docker logs pauleaster-django-inv05-trixie` to inspect Gunicorn output. Stop the
+foreground container with Ctrl+C; it is deliberately not auto-removed, so its
+container metadata and logs remain available for inspection. Remove it only
+when the owner chooses, using `docker rm pauleaster-django-inv05-trixie`.
+
+Verify `/`, `/appdev/`, `/astrophysics/`, `/datascience/`, `/webdevelopment/`
+and `/contact/` on `127.0.0.1:8002`, plus the production 404, static MIME and
+cache headers, video range response, legacy redirects, Host rejection and
+forwarded-HTTPS/HSTS behavior. The owner-started container was verified as
+Linux/amd64 with effective UID/GID 10001; all eight pinned dependencies matched
+their `importlib.metadata` versions. Application imports and editable
+installation resolved to `/app`; required runtime files were root-owned and
+readable, and development files and GitHub Pages `CNAME` were absent. All six
+pages returned 200; production 404, legacy redirects, static MIME/cache
+headers, exact 16-byte MP4 range, invalid-Host rejection, CSRF rejection and
+forwarded-HTTPS/HSTS checks passed. The final release container
+`pauleaster-django-inv05-release` was verified against image ID
+`sha256:0714213fc948a701a97552e1d357b70db22a2a9298a114b1fdc118986027be99`,
+Linux/amd64, running as UID/GID 10001. Gunicorn 27.0.1 started its worker
+without the previous control-socket permission error. All six pages returned
+200, `/static/main.css` returned `text/css` with content, and an unknown page
+returned the production 404 without debug details. The owner reports the
+release scan unchanged: 0 critical, 1 high, 1 medium and 27 low findings, with
+no reported fixable vulnerabilities or Python package findings.
+
+Docker 27.1.1 predates Docker 28's fix for
+localhost-published port exposure; although this command binds to 127.0.0.1,
+perform local checks on a trusted network and do not assume the old daemon
+provides Docker 28's isolation guarantees. This work does not upgrade Docker
+or change host firewall rules.

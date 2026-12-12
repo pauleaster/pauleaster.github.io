@@ -1,0 +1,35 @@
+# Start with an empty context; allow only production inputs.
+**
+!manage.py
+!pyproject.toml
+!runtime-constraints.txt
+!config.toml
+!siteproject/
+!siteproject/**
+!website/
+!website/**
+!content/
+!content/**
+!templates/
+!templates/**
+!static/
+!static/**
+!themes/
+!themes/karzok/
+!themes/karzok/LICENSE
+
+# Keep local, generated, and secret-bearing files excluded.
+**/.git
+**/.git/**
+**/.venv/
+**/.vscode/
+**/.env
+**/.env.*
+**/__pycache__/
+**/*.py[cod]
+**/.pytest_cache/
+**/.ruff_cache/
+**/staticfiles/
+/tests/
+/tests/**
+/static/CNAME
