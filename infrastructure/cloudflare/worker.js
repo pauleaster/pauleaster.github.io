@@ -123,8 +123,9 @@ function readServiceAccountCredentials(source) {
         throw new AuthDiagnostic("AUTH_CREDENTIAL_FIELDS_INVALID");
     }
 
+    const privateKeyPem = credentials.private_key.trim();
     const pem = /^-----BEGIN PRIVATE KEY-----\s*([A-Za-z0-9+/=\s]+?)\s*-----END PRIVATE KEY-----$/
-        .exec(credentials.private_key);
+        .exec(privateKeyPem);
     if (!pem) throw new AuthDiagnostic("AUTH_PRIVATE_KEY_PEM_DECODE_FAILED");
 
     const encodedKey = pem[1].replace(/\s/g, "");

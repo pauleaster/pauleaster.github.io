@@ -21,7 +21,7 @@ const TEST_KEY_PAIR = await crypto.subtle.generateKey(
 const TEST_PRIVATE_KEY_DER = await crypto.subtle.exportKey("pkcs8", TEST_KEY_PAIR.privateKey);
 const TEST_PRIVATE_KEY_PEM = `-----BEGIN PRIVATE KEY-----\n${
     Buffer.from(TEST_PRIVATE_KEY_DER).toString("base64").match(/.{1,64}/g).join("\n")
-}\n-----END PRIVATE KEY-----`;
+}\n-----END PRIVATE KEY-----\n`;
 const VALID_CREDENTIALS = JSON.stringify({
     type: "service_account",
     project_id: "synthetic-project",
@@ -522,6 +522,33 @@ test("signs a JWT assertion for Google and forwards the returned ID token", asyn
     );
     assert.equal(signatureIsValid, true);
     assert.equal(serverlessAuthorization, `Bearer ${idToken}`);
+});
+
+test("accepts valid private-key PEM newline and surrounding-whitespace variants", async (t) => {
+    const pemWithoutTrailingNewline = TEST_PRIVATE_KEY_PEM.trimEnd();
+    const pemVariants = [
+        ["without trailing newline", pemWithoutTrailingNewline],
+        ["with trailing newline", `${pemWithoutTrailingNewline}\n`],
+        [
+            "with CRLF line endings",
+            `${pemWithoutTrailingNewline.replace(/\n/g, "\r\n")}\r\n`,
+        ],
+        ["with surrounding whitespace", ` \t\r\n${pemWithoutTrailingNewline}\r\n \t`],
+    ];
+
+    for (const [description, privateKey] of pemVariants) {
+        const worker = await loadWorker();
+        const fetchMock = mockUpstream(t, new Response("ok"));
+        const response = await invoke(
+            worker,
+            new Request(`${PUBLIC_ORIGIN}/pem-variant`),
+            credentialsWith({ private_key: privateKey }),
+        );
+
+        assert.equal(response.status, 200, description);
+        assert.ok(upstreamCall(fetchMock), description);
+        t.mock.restoreAll();
+    }
 });
 
 test("reuses a valid ID token for subsequent upstream requests", async (t) => {
