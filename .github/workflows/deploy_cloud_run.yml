@@ -97,6 +97,121 @@ jobs:
           printf 'immutable_image=%s\n' "$immutable_image" >> "$GITHUB_OUTPUT"
           echo "Published image: ${immutable_image}"
 
+      - name: Resolve Linux/amd64 runtime manifest digest
+        id: runtime
+        env:
+          PUBLISHED_IMAGE: ${{ steps.image.outputs.immutable_image }}
+          PUBLISHED_DIGEST: ${{ steps.image.outputs.digest }}
+        run: |
+          set -euo pipefail
+          manifest_file="$(mktemp)"
+          trap 'rm -f "$manifest_file"' EXIT
+          docker buildx imagetools inspect --raw "$PUBLISHED_IMAGE" > "$manifest_file"
+
+          resolution="$(python3 - "$manifest_file" "$PUBLISHED_DIGEST" <<'PY'
+          import json
+          import re
+          import sys
+
+          digest_pattern = re.compile(r"sha256:[0-9a-f]{64}\Z")
+          index_media_types = {
+              "application/vnd.oci.image.index.v1+json",
+              "application/vnd.docker.distribution.manifest.list.v2+json",
+          }
+          image_media_types = {
+              "application/vnd.oci.image.manifest.v1+json",
+              "application/vnd.docker.distribution.manifest.v2+json",
+          }
+
+          manifest_path, published_digest = sys.argv[1:]
+          if not digest_pattern.fullmatch(published_digest):
+              raise SystemExit("Published image digest has an invalid format.")
+
+          try:
+              with open(manifest_path, encoding="utf-8") as manifest_file:
+                  manifest = json.load(manifest_file)
+          except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
+              raise SystemExit(f"Could not read published image manifest JSON: {error}")
+
+          if not isinstance(manifest, dict) or manifest.get("schemaVersion") != 2:
+              raise SystemExit("Published image has an unsupported manifest format.")
+
+          media_type = manifest.get("mediaType")
+          if not isinstance(media_type, str):
+              raise SystemExit("Published image manifest has no valid media type.")
+          if media_type in index_media_types:
+              descriptors = manifest.get("manifests")
+              if not isinstance(descriptors, list):
+                  raise SystemExit("Published image index has no valid manifests list.")
+
+              platform_manifests = []
+              for descriptor in descriptors:
+                  if not isinstance(descriptor, dict):
+                      raise SystemExit("Published image index contains a malformed descriptor.")
+                  platform = descriptor.get("platform")
+                  if platform is None:
+                      continue
+                  if not isinstance(platform, dict):
+                      raise SystemExit("Published image index contains a malformed platform.")
+                  if (
+                      platform.get("os") == "linux"
+                      and platform.get("architecture") == "amd64"
+                  ):
+                      platform_manifests.append(descriptor)
+
+              if not platform_manifests:
+                  raise SystemExit("Published image index has no Linux/amd64 manifest.")
+              if len(platform_manifests) != 1:
+                  raise SystemExit("Published image index has multiple Linux/amd64 manifests.")
+
+              descriptor = platform_manifests[0]
+              descriptor_media_type = descriptor.get("mediaType")
+              if (
+                  not isinstance(descriptor_media_type, str)
+                  or descriptor_media_type not in image_media_types
+              ):
+                  raise SystemExit("Linux/amd64 descriptor has an unsupported image manifest format.")
+              runtime_digest = descriptor.get("digest")
+              if (
+                  not isinstance(runtime_digest, str)
+                  or not digest_pattern.fullmatch(runtime_digest)
+              ):
+                  raise SystemExit("Linux/amd64 image manifest digest has an invalid format.")
+              published_kind = "index"
+          elif media_type in image_media_types:
+              config = manifest.get("config")
+              if (
+                  not isinstance(config, dict)
+                  or not isinstance(config.get("digest"), str)
+                  or not digest_pattern.fullmatch(config["digest"])
+                  or not isinstance(manifest.get("layers"), list)
+              ):
+                  raise SystemExit("Published single-image manifest is malformed.")
+              runtime_digest = published_digest
+              published_kind = "manifest"
+          else:
+              raise SystemExit("Published image has an unknown manifest format; refusing verification.")
+
+          print(f"{published_kind}\t{runtime_digest}")
+          PY
+          )"
+          IFS=$'\t' read -r published_kind runtime_digest <<< "$resolution"
+          if [[ "$published_kind" != "index" && "$published_kind" != "manifest" ]]; then
+            echo "Image inspection returned an invalid manifest type." >&2
+            exit 1
+          fi
+          if [[ ! "$runtime_digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "Image inspection returned an invalid Linux/amd64 manifest digest." >&2
+            exit 1
+          fi
+
+          runtime_image="${IMAGE}@${runtime_digest}"
+          printf 'published_kind=%s\n' "$published_kind" >> "$GITHUB_OUTPUT"
+          printf 'runtime_digest=%s\n' "$runtime_digest" >> "$GITHUB_OUTPUT"
+          printf 'runtime_image=%s\n' "$runtime_image" >> "$GITHUB_OUTPUT"
+          echo "Published ${published_kind} digest: ${PUBLISHED_DIGEST}"
+          echo "Linux/amd64 runtime image: ${runtime_image}"
+
       - name: Update existing Cloud Run service image
         env:
           IMAGE_TO_DEPLOY: ${{ steps.image.outputs.immutable_image }}
@@ -107,10 +222,10 @@ jobs:
             --image "$IMAGE_TO_DEPLOY" \
             --quiet
 
-      - name: Verify ready revision uses the digest and receives all traffic
+      - name: Verify ready revision uses the runtime manifest and receives all traffic
         id: revision
         env:
-          EXPECTED_IMAGE: ${{ steps.image.outputs.immutable_image }}
+          EXPECTED_IMAGE: ${{ steps.runtime.outputs.runtime_image }}
         run: |
           set -euo pipefail
           service_json="$(gcloud run services describe "$CLOUD_RUN_SERVICE" \
@@ -156,7 +271,7 @@ jobs:
           print(containers[0]["image"])
           ')"
           if [[ "$revision_image" != "$EXPECTED_IMAGE" ]]; then
-            echo "Ready revision image did not match the published digest." >&2
+            echo "Ready revision image did not match the expected Linux/amd64 manifest." >&2
             echo "Expected: ${EXPECTED_IMAGE}" >&2
             echo "Actual: ${revision_image}" >&2
             exit 1
@@ -317,14 +432,17 @@ jobs:
         if: always() && steps.revision.outcome == 'success'
         env:
           DEPLOYED_REVISION: ${{ steps.revision.outputs.name }}
-          IMAGE_DIGEST: ${{ steps.image.outputs.digest }}
+          PUBLISHED_KIND: ${{ steps.runtime.outputs.published_kind }}
+          PUBLISHED_DIGEST: ${{ steps.image.outputs.digest }}
+          RUNTIME_MANIFEST_DIGEST: ${{ steps.runtime.outputs.runtime_digest }}
           TRAFFIC_PERCENT: ${{ steps.revision.outputs.traffic_percent }}
         run: |
           {
             echo "## Cloud Run deployment"
             echo
             echo "- Commit: \`${GITHUB_SHA}\`"
-            echo "- Image digest: \`${IMAGE_DIGEST}\`"
+            echo "- Published image ${PUBLISHED_KIND} digest: \`${PUBLISHED_DIGEST}\`"
+            echo "- Linux/amd64 runtime manifest digest: \`${RUNTIME_MANIFEST_DIGEST}\`"
             echo "- Revision: \`${DEPLOYED_REVISION}\`"
             echo "- Traffic: ${TRAFFIC_PERCENT}% to the ready revision"
             echo "- Application URL: ${CLOUD_RUN_URL}/"
