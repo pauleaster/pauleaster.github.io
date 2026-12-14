@@ -4,11 +4,12 @@ locals {
   cloud_run_hostname     = "${local.cloud_run_service_name}-${google_project.website.number}.${local.cloud_run_region}.run.app"
 }
 resource "google_cloud_run_v2_service" "website" {
-  project             = google_project.website.project_id
-  name                = local.cloud_run_service_name
-  location            = local.cloud_run_region
-  deletion_protection = true
-  ingress             = "INGRESS_TRAFFIC_ALL"
+  project              = google_project.website.project_id
+  name                 = local.cloud_run_service_name
+  location             = local.cloud_run_region
+  deletion_protection  = true
+  ingress              = "INGRESS_TRAFFIC_ALL"
+  invoker_iam_disabled = true
 
   scaling {
     min_instance_count = 0
