@@ -19,6 +19,7 @@ __pycache__/
 .coverage
 .coverage.*
 htmlcov/
+/test-results/
 
 # Static analysis
 .mypy_cache/

@@ -37,6 +37,48 @@ Run the application checks and smoke tests with:
 .venv/bin/python -m pytest
 ```
 
+### Optional Chromium browser regression tests
+
+Browser tests use the optional Playwright extra and a temporary local Django
+WSGI server; they are separate from production dependencies. The standard
+`pytest` command excludes browser tests by default. Passing `-m browser`
+overrides that selection and runs the browser suite.
+
+Install the development and browser extras with:
+```sh
+.venv/bin/python -m pip install -e '.[dev,browser]'
+```
+
+Playwright does not include Chromium's browser binary in the Python package.
+After approval to download it, install Chromium with:
+
+```sh
+.venv/bin/python -m playwright install chromium
+```
+
+Run the browser checks with a disposable local Django key:
+
+```sh
+DJANGO_SECRET_KEY=browser-tests-only-non-secret-placeholder \
+  .venv/bin/python -m pytest -m browser
+```
+
+To capture screenshots and non-asserting layout measurements for comparison:
+
+```sh
+DJANGO_BROWSER_SCREENSHOT_DIR=test-results/browser-baseline \
+DJANGO_SECRET_KEY=browser-tests-only-non-secret-placeholder \
+  .venv/bin/python -m pytest -m browser
+```
+
+The suite covers six principal routes and the custom 404 at 390, 768, 1024
+and 1440 pixels. It records document overflow and content-column widths but
+does not require the current defects to persist. Browser checks observed about
+30 pixels of homepage overflow at all four widths, and a cramped 390-pixel
+app-development layout with narrow sidebar/article/TOC columns and fixed-width
+videos. Review generated screenshots before promoting any into versioned
+visual baselines; generated output is ignored by Git.
+
 Compare the Django-rendered pages with an explicitly supplied generated Zola
 baseline using the standard-library HTML parser/differ (and the existing
 Django test client):
