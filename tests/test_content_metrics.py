@@ -29,7 +29,7 @@ def clear_content_cache():
         ("appdev", 1352),
         ("astrophysics", 40),
         ("datascience", 1029),
-        ("webdevelopment", 261),
+        ("webdevelopment", 183),
     ],
 )
 def test_current_word_counts_use_rendered_content(slug: str, expected: int) -> None:
@@ -42,7 +42,7 @@ def test_current_word_counts_use_rendered_content(slug: str, expected: int) -> N
         ("/appdev/", "1352 words", "7 minutes to read"),
         ("/astrophysics/", "40 words", "1 minute to read"),
         ("/datascience/", "1029 words", "6 minutes to read"),
-        ("/webdevelopment/", "261 words", "2 minutes to read"),
+        ("/webdevelopment/", "183 words", "1 minute to read"),
     ],
 )
 def test_content_pages_render_dynamic_metrics(
@@ -55,6 +55,15 @@ def test_content_pages_render_dynamic_metrics(
     assert response.status_code == 200
     assert expected_count in page.sections
     assert expected_reading_time in page.sections
+
+
+def test_webdevelopment_page_renders_front_matter_date() -> None:
+    response = Client().get("/webdevelopment/", HTTP_HOST="localhost")
+    page = PageFacts()
+    page.feed(response.content.decode(response.charset or "utf-8"))
+
+    assert response.status_code == 200
+    assert "Updated: 2026-12-14" in page.sections
 
 
 @pytest.mark.parametrize(

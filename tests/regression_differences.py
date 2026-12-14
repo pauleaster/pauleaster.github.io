@@ -16,10 +16,10 @@ APPROVED_PAGE_TITLES = {
 }
 
 APPROVED_CONTENT_HEADING_IDS = {
-    "/webdevelopment/": ("current-website-architecture", "deployment-status"),
+    "/webdevelopment/": ("website-architecture", "deployment"),
 }
 APPROVED_CONTENT_TOC_IDS = {
-    "/webdevelopment/": ("current-website-architecture", "deployment-status"),
+    "/webdevelopment/": ("website-architecture", "deployment"),
 }
 
 _SHARED_HTML_DIFFERENCES = (
@@ -54,7 +54,7 @@ APPROVED_HTML_DIFFERENCES: dict[str, tuple[str, ...]] = {
         *_SHARED_HTML_DIFFERENCES,
         "The Documentation sidebar entry was removed as an approved section removal.",
         "Word count and reading time now use rendered content.",
-        "The web development article now documents the current Django architecture and deployment status.",
+        "The web development article now documents the website architecture and CI/CD workflow.",
     ),
     "/contact/": (
         *_SHARED_HTML_DIFFERENCES,
