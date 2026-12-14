@@ -1,26 +1,30 @@
 {% extends "base.html" %}
-{% import "macro_main.html" as macro_main %}
+{% import "macro_main.html" as presentation %}
 
-{% block htmltitle %} {{ page.title }} {% endblock %}
+{% block htmltitle %}{{ page.title }}{% endblock %}
 
 {% block content %}
-<main class="docs">
-    {{ macro_main.sidebar(sidebar_pages, sidebar_contact, current_route) }}
-    <article class="page">
-        <h1 class="page-title"> {{ page.title }} </h1>
-        <ul class="sections">
-            {% if show_word_count %}
-            <li> <span> {{ page.word_count }} words </span></li>
-            {% endif %}
-            {% if show_reading_time %}
-            <li><span>{% if page.reading_time > 1 %}{{ page.reading_time }} minutes{% elif page.reading_time == 0 %}less than a minute{% else %}{{ page.reading_time }} minute{% endif %} to read</span></li>
-            {% endif %}
-            {% if page.date %}
-            <li><time> Updated: {{ page.date }}</time></li>
-            {% endif %}
-        </ul>
-        {{ page.html | safe }}
+<main class="site-main article-layout">
+    {{ presentation.sidebar(sidebar_pages, sidebar_contact, current_route) }}
+    <article class="article">
+        <header class="article__header">
+            <h1>{{ page.title }}</h1>
+            <ul class="article__metadata" aria-label="Article metadata">
+                {% if show_word_count %}
+                    <li>{{ page.word_count }} words</li>
+                {% endif %}
+                {% if show_reading_time %}
+                    <li>{% if page.reading_time > 1 %}{{ page.reading_time }} minutes{% elif page.reading_time == 0 %}less than a minute{% else %}{{ page.reading_time }} minute{% endif %} to read</li>
+                {% endif %}
+                {% if page.date %}
+                    <li><time>Updated: {{ page.date }}</time></li>
+                {% endif %}
+            </ul>
+        </header>
+        <div class="article__content">
+            {{ page.html | safe }}
+        </div>
     </article>
-    {{ macro_main.toc(page.toc) }}
+    {{ presentation.toc(page.toc) }}
 </main>
 {% endblock %}

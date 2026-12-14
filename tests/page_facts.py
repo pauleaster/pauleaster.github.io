@@ -42,6 +42,7 @@ class PageFacts(HTMLParser):
         self._in_sidebar_nav = False
         self._in_footer = False
         self._in_toc = False
+        self._in_home_topics = False
         self._in_sections = False
         self._section_item: list[str] | None = None
         self._heading: dict[str, str] | None = None
@@ -52,7 +53,6 @@ class PageFacts(HTMLParser):
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         attributes = dict(attrs)
-        classes = (attributes.get("class") or "").split()
         element_id = attributes.get("id")
         if element_id:
             self.ids.add(element_id)
@@ -64,19 +64,27 @@ class PageFacts(HTMLParser):
 
         if tag == "title":
             self._in_title = True
+        elif tag == "section" and attributes.get("aria-label") == "Explore topics":
+            self._in_home_topics = True
         elif tag == "nav":
-            self._in_header_nav = "header-nav" in classes
-            self._in_sidebar_nav = "sidebar" in classes
+            self._in_header_nav = (
+                attributes.get("aria-label") == "Primary navigation"
+            )
+            self._in_sidebar_nav = (
+                attributes.get("aria-label") == "Section navigation"
+            )
             if self._in_header_nav:
                 self.header_nav_attributes.append(attributes)
-        elif tag == "aside" and "toc" in classes:
+        elif tag == "aside" and attributes.get("aria-labelledby") == (
+            "table-of-contents-title"
+        ):
             self._in_toc = True
-        elif tag == "ul" and "sections" in classes:
+        elif tag == "ul" and attributes.get("aria-label") == "Article metadata":
             self._in_sections = True
         elif tag == "li" and self._in_sections:
             self._section_item = []
 
-        if tag in {"h1", "h2", "h3", "h4", "h5", "h6"}:
+        if tag in {"h1", "h2", "h3", "h4", "h5", "h6"} and not self._in_toc:
             self._heading = {
                 "tag": tag,
                 "id": element_id or "",
@@ -84,16 +92,17 @@ class PageFacts(HTMLParser):
                 "text": "",
             }
             self.headings.append(self._heading)
-            self._in_welcome_heading = tag == "h1" and "welcome" in classes
-            self._in_card_heading = tag == "h3" and "menu-index" in classes
+            self._in_welcome_heading = tag == "h1"
+            self._in_card_heading = tag == "h2" and self._in_home_topics
 
         if tag == "a":
             self._anchor = {
                 "href": attributes.get("href") or "",
                 "class": attributes.get("class") or "",
+                "aria-current": attributes.get("aria-current") or "",
                 "label": "",
             }
-            if "menu-a" in classes:
+            if self._in_home_topics:
                 self._anchor_area = "card"
             elif self._in_header_nav:
                 self._anchor_area = "header"
@@ -183,5 +192,7 @@ class PageFacts(HTMLParser):
             self._in_toc = False
         elif tag == "ul" and self._in_sections:
             self._in_sections = False
+        elif tag == "section" and self._in_home_topics:
+            self._in_home_topics = False
         elif tag == "form":
             self._form = None

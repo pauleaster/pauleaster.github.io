@@ -90,6 +90,29 @@ PAGE_SOURCES = (
     PageSource("contact", "content/contact/_index.md", is_contact=True),
 )
 
+_MENU_ITEMS = (
+    (
+        "Data Science",
+        "datascience",
+        "datascience-p",
+        "Data science and machine learning projects",
+    ),
+    (
+        "Web Development",
+        "webdevelopment",
+        "webdevelopment-p",
+        "Django websites and cloud infrastructure on Google Cloud",
+    ),
+    (
+        "Application development",
+        "appdev",
+        "appdev-p",
+        "Serverless AWS REST framework, upgrading legacy code to fast and reliable rust",
+    ),
+    ("Astrophysics", "astrophysics", "astrophysics-p", ""),
+)
+_HEADER_ITEMS = (("Contact", "contact"),)
+
 _WORDS_PER_MINUTE = 200
 _WORD_TOKEN = re.compile(r"\b[\w]+(?:['’][\w]+)*\b")
 _HTML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
@@ -254,7 +277,7 @@ def _render_markdown(
     code_trailing_spaces: dict[str, str] = {}
 
     def protect_code_trailing_space(match: re.Match[str]) -> str:
-        marker = f"ZOLACODETRAILINGSPACE{len(code_trailing_spaces)}TOKEN"
+        marker = f"CONTENTCODETRAILINGSPACE{len(code_trailing_spaces)}TOKEN"
         code_trailing_spaces[marker] = match.group(2)
         return match.group(1) + marker
 
@@ -262,7 +285,7 @@ def _render_markdown(
     math_expressions: dict[str, str] = {}
 
     def protect_math(match: re.Match[str]) -> str:
-        placeholder = f"ZOLAMATHPLACEHOLDER{len(math_expressions)}TOKEN"
+        placeholder = f"CONTENTMATHPLACEHOLDER{len(math_expressions)}TOKEN"
         math_expressions[placeholder] = match.group().replace(r"\_", "_")
         return placeholder
 
@@ -275,12 +298,12 @@ def _render_markdown(
     for _ in range(raw_html_break_groups):
         match = _PARAGRAPH_BREAK_GROUP.search(html)
         if match is None:
-            raise ValueError("Could not preserve a Zola raw-HTML break group.")
+            raise ValueError("Could not preserve a raw-HTML break group.")
         html = html[: match.start()] + match.group(1) + html[match.end() :]
     for _ in range(raw_html_continuations):
         match = _PARAGRAPH_AFTER_RAW_DIV.search(html)
         if match is None:
-            raise ValueError("Could not preserve a Zola raw-HTML continuation.")
+            raise ValueError("Could not preserve a raw-HTML continuation.")
         html = (
             html[: match.start()]
             + match.group(1)
@@ -304,12 +327,7 @@ def _render_markdown(
 
 
 def _render_plain_code_block(match: re.Match[str]) -> str:
-    lines = match.group(1).splitlines(keepends=True)
-    highlighted = "".join(f"<span>{line}</span>" for line in lines)
-    return (
-        '<pre style="background-color:#2b303b;color:#c0c5ce;"><code>'
-        f"{highlighted}</code></pre>"
-    )
+    return f"<pre><code>{match.group(1)}</code></pre>"
 
 
 def _date_as_string(value: Any) -> str | None:
@@ -366,13 +384,6 @@ def _load_page(
 
 @lru_cache(maxsize=1)
 def get_site_content() -> SiteContent:
-    base_dir = Path(settings.BASE_DIR)
-    with (base_dir / "config.toml").open("rb") as config_file:
-        config: dict[str, Any] = tomllib.load(config_file)
-    base_url = config.get("base_url")
-    if not isinstance(base_url, str):
-        raise TypeError("config.toml must define a string base_url.")
-
     route_urls = {
         definition.slug: reverse(f"website:{definition.slug}")
         for definition in PAGE_SOURCES
@@ -385,29 +396,23 @@ def get_site_content() -> SiteContent:
     )
     pages_by_slug = {page.slug: page for page in pages}
 
-    def navigation_item(item: dict[str, Any]) -> NavigationItem:
-        configured_url = item["link"]
-        prefix = "$base_url/"
-        if not isinstance(configured_url, str) or not configured_url.startswith(prefix):
-            raise ValueError("Expected an internal config URL beginning with '$base_url/'.")
-        slug = configured_url.removeprefix(prefix)
-        if slug not in route_urls:
-            raise ValueError(f"No named Django route exists for config path {slug!r}.")
+    def navigation_item(
+        text: str, slug: str, class_name: str = "", alt: str = ""
+    ) -> NavigationItem:
         return NavigationItem(
-            text=item["text"],
+            text=text,
             route_name=f"website:{slug}",
             url=route_urls[slug],
-            class_name=item.get("class", ""),
-            alt=item.get("alt", ""),
+            class_name=class_name,
+            alt=alt,
         )
 
-    extra = config["extra"]
     return SiteContent(
         pages=pages,
         pages_by_slug=pages_by_slug,
-        menu_items=tuple(navigation_item(item) for item in extra["menu"]),
-        header_items=tuple(navigation_item(item) for item in extra["header"]),
-        canonical_home_url=f"{base_url.rstrip('/')}/",
-        show_word_count=extra.get("show_word_count", False),
-        show_reading_time=extra.get("show_reading_time", False),
+        menu_items=tuple(navigation_item(*item) for item in _MENU_ITEMS),
+        header_items=tuple(navigation_item(*item) for item in _HEADER_ITEMS),
+        canonical_home_url=f"{settings.SITE_BASE_URL}/",
+        show_word_count=True,
+        show_reading_time=True,
     )

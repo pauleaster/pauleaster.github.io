@@ -3,22 +3,20 @@
 {% block htmltitle %}Paul Easter — Software Engineering{% endblock %}
 
 {% block content %}
-    <h1 class="welcome"> Paul Easter's website</h1>
-    <p class="welcome-p">
-        Data science, machine learning, application development, web development
-    </p>
-    <section class="menu">
+<main class="site-main home-page">
+    <header class="home-intro">
+        <h1>Paul Easter's website</h1>
+        <p>Data science, machine learning, application development, web development</p>
+    </header>
+    <section class="topic-grid" aria-label="Explore topics">
         {% for link in menu_items %}
-            <a class="menu-a" href="{{ link.url }}">
-                <div class="menu-div">
-                    <h3 class="menu-index"> {{ link.text }} </h3>
-                    <p class="{{ link.class_name }}">
-                        {% if link.alt %}
-                            {{ link.alt }}
-                        {% endif %}
-                    </p>
-                </div>
+            <a class="topic-card" href="{{ link.url }}">
+                <h2>{{ link.text }}</h2>
+                {% if link.alt %}
+                    <p class="{{ link.class_name }}">{{ link.alt }}</p>
+                {% endif %}
             </a>
         {% endfor %}
     </section>
+</main>
 {% endblock %}

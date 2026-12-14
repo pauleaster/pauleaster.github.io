@@ -15,9 +15,17 @@ APPROVED_PAGE_TITLES = {
     "/contact/": "Contact — Paul Easter",
 }
 
+APPROVED_CONTENT_HEADING_IDS = {
+    "/webdevelopment/": ("current-website-architecture", "deployment-status"),
+}
+APPROVED_CONTENT_TOC_IDS = {
+    "/webdevelopment/": ("current-website-architecture", "deployment-status"),
+}
+
 _SHARED_HTML_DIFFERENCES = (
     "The inactive dark-mode control and helper script were removed.",
-    "The footer attribution was updated while retaining its email and Karzok links.",
+    "The inherited theme presentation was replaced with independent Django markup and CSS.",
+    "The footer now identifies the site author without theme attribution.",
     "The favicon MIME declaration and active navigation vocabulary URL were corrected.",
 )
 
@@ -46,6 +54,7 @@ APPROVED_HTML_DIFFERENCES: dict[str, tuple[str, ...]] = {
         *_SHARED_HTML_DIFFERENCES,
         "The Documentation sidebar entry was removed as an approved section removal.",
         "Word count and reading time now use rendered content.",
+        "The web development article now documents the current Django architecture and deployment status.",
     ),
     "/contact/": (
         *_SHARED_HTML_DIFFERENCES,

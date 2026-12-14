@@ -5,17 +5,31 @@ weight = 30
 date = "2021-03-12"
 +++
 
-# This website
-This website has been designed using <a href="https://www.getzola.org" target="_blank">Zola static website software</a>  which has been written in the <a href="https://www.rust-lang.org" target="_blank">rust programming language</a>. It uses an extensively modified <a href="https://www.getzola.org/themes/karzok" target="_blank">Karzok template</a> and is currently served on  <a href="https://pages.github.com" target="_blank">Github pages</a>.
-To get this website up and running it was necessary to code in html, css, shortcodes, and markdown.
+# Current website architecture
 
+This website is implemented in Python 3.12 and Django. Jinja2 templates provide
+the HTML presentation, while the article pages are maintained as Markdown with
+TOML front matter and rendered by the Django application.
 
+The presentation uses semantic HTML and independently authored responsive CSS.
+No frontend framework or asset compilation step is required. Pytest covers
+application behavior, with optional Chromium browser tests using Playwright
+for route, navigation, content-rendering, and responsive-layout regressions.
 
+The production image is built with Docker. Gunicorn serves the Django WSGI
+application, and WhiteNoise serves collected static files. The Cloud Run
+service and its supporting GCP infrastructure are managed with Terraform.
 
-# Web servers
-An  <a href="https://httpd.apache.org" target="_blank">apache server</a> has also been configured to serve this website, though it is not currently active. Additionally, it would be a relatively simple task to serve this on  <a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/WebsiteHosting.html" target="_blank">Amazon S3 using Amazon amplify</a>
-for a server-less configuration which would eliminate a single point of failure for the server. An alternative server-less hosting paradigm  would use a light-weight server, for example <a href="https://github.com/joseluisq/static-web-server" target="_blank">static-web-server</a> , also written in rust, in a container (e.g. Docker) configuration.
+# Deployment status
 
+The Django application has been deployed to Cloud Run. GitHub Actions currently
+runs Django checks, Ruff, pytest, and a production Docker build on the
+`development/django` branch; it does not publish an image or deploy a Cloud Run
+revision. Automated GCP authentication and application deployment remain
+planned work.
 
-# Mobile websites
-Note that this website has yet to be optimised for mobile websites. This is on my `todo()` list.
+The `pauleaster.dev` custom domain remains on the existing GitHub Pages
+deployment and is not yet connected to the Django Cloud Run service. The AWS
+demonstration form on the Application development page is separate from this
+website's hosting; this site is not deployed to AWS and has no Square
+integration.

@@ -63,6 +63,7 @@ def test_homepage_does_not_render_content_metrics() -> None:
 
 def test_homepage_navigation_matches_contract() -> None:
     _, page = _read_homepage()
+    rendered_text = re.sub(r"\s+", " ", " ".join(page.text_parts))
     expected_header = CONTRACT["navigation"]["header"]
     expected_cards = [
         item
@@ -83,6 +84,10 @@ def test_homepage_navigation_matches_contract() -> None:
     assert [card["label"].strip() for card in page.cards] == [
         item["text"] for item in expected_cards
     ]
+    assert (
+        "Django websites and cloud infrastructure on Google Cloud"
+        in rendered_text
+    )
     assert [_resolved_path(card["href"]) for card in page.cards] == [
         _expected_django_path(item["path"]) for item in expected_cards
     ]
@@ -100,9 +105,7 @@ def test_homepage_uses_local_static_assets_and_retains_external_cdn_links() -> N
         set(page.stylesheets + page.icons + page.scripts)
     )
     assert page.icon_attributes[0]["type"] == "image/vnd.microsoft.icon"
-    assert page.header_nav_attributes[0]["itemtype"] == (
-        "https://schema.org/SiteNavigationElement"
-    )
+    assert page.header_nav_attributes[0]["aria-label"] == "Primary navigation"
     assert find("favicon.ico")
     assert find("main.css")
     assert find("helpers/dark-light-switcher.js") is None
@@ -114,15 +117,14 @@ def test_homepage_uses_local_static_assets_and_retains_external_cdn_links() -> N
     assert any(url.startswith("https://cdn.jsdelivr.net/") for url in page.stylesheets)
 
 
-def test_footer_attribution_retains_email_and_theme_links() -> None:
+def test_footer_identifies_the_site_author() -> None:
     _, page = _read_homepage()
 
     assert " ".join("".join(page.footer_text_parts).split()) == (
-        "Website designed by Paul Easter, based on the Karzok theme."
+        "Website designed by Paul Easter."
     )
     assert [(link["label"].strip(), link["href"]) for link in page.footer_links] == [
-        ("Paul Easter", "mailto:Paul.John.Easter@gmail.com"),
-        ("Karzok", "https://www.getzola.org/themes/karzok"),
+        ("Paul Easter", "mailto:Paul.John.Easter@gmail.com")
     ]
 
 

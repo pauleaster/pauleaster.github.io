@@ -40,8 +40,6 @@ exclude = [
     "templates.*",
     "static",
     "static.*",
-    "themes",
-    "themes.*",
 ]
 namespaces = false
 

@@ -180,6 +180,14 @@ def test_routes_render_at_supported_viewports(
     author_href = author_link.get_attribute("href")
     assert author_href is not None and author_href.startswith("mailto:")
 
+    dimensions = page.evaluate(
+        """() => ({
+            clientWidth: document.documentElement.clientWidth,
+            scrollWidth: document.documentElement.scrollWidth,
+        })"""
+    )
+    assert dimensions["scrollWidth"] <= dimensions["clientWidth"]
+
     _capture_baseline(page, path, viewport_width)
 
 
@@ -211,17 +219,45 @@ def test_sidebar_indicates_current_page(
 
     assert current_link.is_visible()
     assert current_link.get_attribute("href") == path
+    assert current_link.get_attribute("aria-current") == "page"
     assert any(link.get_attribute("href") == "/contact/" for link in links)
 
-    if current_link.get_attribute("aria-current") != "page":
-        other_link = next(link for link in links if link.get_attribute("href") != path)
-        current_color = current_link.locator("span").first.evaluate(
-            "element => getComputedStyle(element).color"
-        )
-        other_color = other_link.locator("span").first.evaluate(
-            "element => getComputedStyle(element).color"
-        )
-        assert current_color != other_color
+    layout = page.evaluate(
+        """() => {
+            const box = (selector) => {
+                const element = document.querySelector(selector);
+                const rect = element.getBoundingClientRect();
+                return {
+                    left: rect.left,
+                    top: rect.top,
+                    right: rect.right,
+                    bottom: rect.bottom,
+                    width: rect.width,
+                };
+            };
+            return {
+                article: box("main article"),
+                sidebar: box("main nav"),
+                toc: box("main aside"),
+            };
+        }"""
+    )
+    assert layout["article"]["width"] >= viewport_width * (
+        0.8 if viewport_width <= 640 else 0.4
+    )
+    if viewport_width <= 1024:
+        assert layout["toc"]["top"] >= layout["article"]["bottom"]
+    if viewport_width <= 640:
+        assert layout["sidebar"]["bottom"] <= layout["article"]["top"]
+        assert layout["toc"]["width"] >= viewport_width * 0.8
+
+    document_widths = page.evaluate(
+        """() => ({
+            clientWidth: document.documentElement.clientWidth,
+            scrollWidth: document.documentElement.scrollWidth,
+        })"""
+    )
+    assert document_widths["scrollWidth"] <= document_widths["clientWidth"]
 
 
 def test_sidebar_navigation_opens_selected_page(
@@ -297,6 +333,7 @@ def test_images_videos_code_and_demo_form_are_present(
     )
     assert page.locator("pre code").first.is_visible()
 
+    page.set_viewport_size({"width": 390, "height": 900})
     page.goto(urljoin(browser_server, "/appdev/"), wait_until="domcontentloaded")
     videos = page.locator("video")
     assert videos.count() > 0
@@ -304,10 +341,23 @@ def test_images_videos_code_and_demo_form_are_present(
         videos.evaluate_all(
             """elements => elements.map(video => {
                 const rect = video.getBoundingClientRect();
-                return video.controls && rect.width > 0 && rect.height > 0;
+                const article = document.querySelector("main article");
+                const articleRect = article.getBoundingClientRect();
+                return video.controls
+                    && rect.width > 0
+                    && rect.height > 0
+                    && rect.width <= articleRect.width
+                    && rect.right <= articleRect.right;
             })"""
         )
     )
+    document_widths = page.evaluate(
+        """() => ({
+            clientWidth: document.documentElement.clientWidth,
+            scrollWidth: document.documentElement.scrollWidth,
+        })"""
+    )
+    assert document_widths["scrollWidth"] <= document_widths["clientWidth"]
 
     form = page.locator("form")
     assert form.count() == 1

@@ -13,6 +13,8 @@ from django.urls import get_script_prefix, reverse, set_script_prefix
 
 from tests.page_facts import PageFacts
 from tests.regression_differences import (
+    APPROVED_CONTENT_HEADING_IDS,
+    APPROVED_CONTENT_TOC_IDS,
     APPROVED_PAGE_TITLES,
     APPROVED_REMOVED_SECTIONS,
     REMOVED_BASELINE_ROUTES,
@@ -69,21 +71,27 @@ def _normalized_text(parts: list[str]) -> str:
     ids=[route["path"] for route in CONTENT_ROUTES],
 )
 def test_content_pages_match_baseline_contract(route: ContentRoute) -> None:
-    html, page = _render_path(route["path"])
+    _html, page = _render_path(route["path"])
 
     assert _normalized_text(page.title_parts) == route["title"]
     assert _normalized_text([page.headings[0]["text"]]) == route["primary_heading"]
     assert route["representative_content"] in _normalized_text(page.text_parts)
-    assert [
+    expected_heading_ids = APPROVED_CONTENT_HEADING_IDS.get(
+        route["path"], tuple(route["heading_fragment_ids"])
+    )
+    assert tuple(
         heading["id"] for heading in page.headings if heading["id"]
-    ] == route["heading_fragment_ids"]
-    assert [urlsplit(link["href"]).fragment for link in page.toc_links] == route[
-        "toc_fragment_ids"
-    ]
+    ) == expected_heading_ids
+    expected_toc_ids = APPROVED_CONTENT_TOC_IDS.get(
+        route["path"], tuple(route["toc_fragment_ids"])
+    )
+    assert tuple(
+        urlsplit(link["href"]).fragment for link in page.toc_links
+    ) == expected_toc_ids
     assert [link["href"] for link in page.toc_links] == [
-        f'{route["path"]}#{fragment}' for fragment in route["toc_fragment_ids"]
+        f'{route["path"]}#{fragment}' for fragment in expected_toc_ids
     ]
-    assert html.count("sidebar-link-a__active") == 2
+    assert sum(link["aria-current"] == "page" for link in page.sidebar_links) == 1
     assert all(
         "pauleaster.dev" not in link["href"]
         for link in page.header_links + page.sidebar_links + page.toc_links
@@ -98,9 +106,9 @@ def test_page_sidebar_order_and_active_route_match_contract() -> None:
     ]
 
     for route in CONTENT_ROUTES:
-        html, page = _render_path(route["path"])
+        _html, page = _render_path(route["path"])
         assert [link["href"] for link in page.sidebar_links] == expected_paths
-        assert html.count("sidebar-link-a__active") == 2
+        assert sum(link["aria-current"] == "page" for link in page.sidebar_links) == 1
 
 
 @pytest.mark.parametrize("path", ACTIVE_PAGE_PATHS)
@@ -240,7 +248,7 @@ def test_appdev_aws_demo_markup_matches_contract_without_submission() -> None:
 
 def test_katex_is_enabled_only_on_the_data_science_page() -> None:
     for route in CONTENT_ROUTES:
-        html, page = _render_path(route["path"])
+        _html, page = _render_path(route["path"])
         katex_resources = [
             url
             for url in page.stylesheets + page.scripts
@@ -248,16 +256,13 @@ def test_katex_is_enabled_only_on_the_data_science_page() -> None:
         ]
         if route["path"] == "/datascience/":
             assert len(katex_resources) == 4
-            assert "renderMathInElement(document.body" in html
-            assert "left: '$$', right: '$$', display: true" in html
-            assert "left: '$', right: '$', display: false" in html
-            assert "throwOnError : false" in html
-            assert "strict: false" in html
+            assert static("math.js") in page.scripts
         else:
             assert katex_resources == []
+            assert static("math.js") not in page.scripts
 
 
-def test_zola_markdown_edge_cases_match_baseline_html_structure() -> None:
+def test_markdown_edge_cases_preserve_content_and_semantic_code_blocks() -> None:
     appdev_html, _ = _render_path("/appdev/")
     data_science_html, _ = _render_path("/datascience/")
 
@@ -268,13 +273,14 @@ def test_zola_markdown_edge_cases_match_baseline_html_structure() -> None:
         data_science_html,
         re.DOTALL,
     )
-    assert (
-        '<pre style="background-color:#2b303b;color:#c0c5ce;"><code><span>1.'
-        in data_science_html
+    code_blocks = re.findall(
+        r"<pre><code>(.*?)</code></pre>", data_science_html, re.DOTALL
     )
+    assert len(code_blocks) == 1
+    assert "1." in code_blocks[0]
     assert re.search(
-        r"After training H\(f\) can be predicted given \(K, M\)\. \n</span>",
-        data_science_html,
+        r"After training H\(f\) can be predicted given \(K, M\)\.",
+        code_blocks[0],
     )
     assert re.search(
         r"</div>\s*<br>\s*<br>\s*<br>\s*<br>\s*<br>",
@@ -330,9 +336,7 @@ def test_shared_header_navigation_and_active_state(path: str) -> None:
         "pauleaster.dev" not in link["href"] for link in page.header_links
     )
 
-    active = [
-        "header-active" in link["class"].split() for link in page.header_links
-    ]
+    active = [link["aria-current"] == "page" for link in page.header_links]
     if path == "/":
         assert active == [True, False]
     elif path == "/contact/":

@@ -26,11 +26,10 @@ RUN python -m pip install --no-cache-dir --upgrade pip==26.2.0 \
     && python -m pip uninstall --yes pip \
     && rm -f /usr/local/lib/python3.12/ensurepip/_bundled/pip-*.whl
 
-COPY manage.py config.toml ./
+COPY manage.py ./
 COPY content/ ./content/
 COPY templates/ ./templates/
 COPY static/ ./static/
-COPY themes/karzok/LICENSE ./licenses/karzok/LICENSE
 
 RUN DJANGO_SECRET_KEY=build-only-non-secret-placeholder \
     DJANGO_DEBUG=False \

@@ -72,20 +72,20 @@ DJANGO_SECRET_KEY=browser-tests-only-non-secret-placeholder \
 ```
 
 The suite covers six principal routes and the custom 404 at 390, 768, 1024
-and 1440 pixels. It records document overflow and content-column widths but
-does not require the current defects to persist. Browser checks observed about
-30 pixels of homepage overflow at all four widths, and a cramped 390-pixel
-app-development layout with narrow sidebar/article/TOC columns and fixed-width
-videos. Review generated screenshots before promoting any into versioned
-visual baselines; generated output is ignored by Git.
+and 1440 pixels. The browser suite records document overflow and
+content-column widths and asserts that pages and embedded media fit their
+responsive layouts. The earlier comparison baseline recorded homepage
+overflow and a cramped 390-pixel app-development layout; those defects are
+historical measurements, not required behavior. Screenshot and measurement
+output is ignored by Git.
 
-Compare the Django-rendered pages with an explicitly supplied generated Zola
-baseline using the standard-library HTML parser/differ (and the existing
-Django test client):
+Compare the Django-rendered pages with an explicitly supplied historical
+production HTML baseline using the standard-library parser/differ and Django
+test client:
 
 ```sh
 .venv/bin/python -m tests.regression.compare_html \
-  --baseline /path/to/generated-zola-site
+  --baseline /path/to/generated-site-baseline
 ```
 
 The `--baseline` value may instead be an HTTP(S) base URL, such as a locally
@@ -101,9 +101,10 @@ normalization. Browser-collapsible text whitespace and whitespace outside the
 document elements are normalized; all other token differences remain visible.
 
 The homepage and Markdown content pages use Django/Jinja2 templates. The
-content loader reads the existing TOML front matter and Markdown files from
-`content/` once per application process. Restart the development server after
-editing content or `config.toml`; automatic content reload is not enabled.
+content loader reads TOML front matter and Markdown files from `content/` once
+per application process. Restart the development server after editing content;
+automatic content reload is not enabled. The canonical home URL is configured
+with `DJANGO_SITE_BASE_URL`.
 Content word counts use visible rendered Markdown text, including code and
 mathematical expressions but excluding HTML tags, attributes, scripts, and
 styles. Reading time is rounded up at the documented estimate of 200 words per
@@ -121,13 +122,14 @@ the current normalize.css and Fontsource URLs are unpinned. Decide whether to
 pin those resources or self-host the required assets before production
 deployment.
 
-The homepage's compiled `static/main.css` is copied from the generated
-production baseline at commit `384538099cdb2a72fdcef21865695a62777916e5`.
-Its SHA-256 hash is
-`667ae9f76de0e96040421e22960016eceb503222363b0e489beb84016360153b`. The
-inactive dark-mode helper from the baseline was intentionally not retained.
-The favicon and `chevron.svg` remain the existing source assets; both were
-verified byte-identical to the baseline.
+Before the presentation replacement, `static/main.css` was a
+baseline-derived stylesheet copied from the generated production site at commit
+`384538099cdb2a72fdcef21865695a62777916e5` (SHA-256
+`667ae9f76de0e96040421e22960016eceb503222363b0e489beb84016360153b`). The
+earlier browser screenshots and layout measurements remain historical
+comparison artifacts. The current stylesheet is independently authored, and
+its sidebar chevron is drawn with CSS. The favicon remains a standalone static
+asset.
 
 ### Production runtime preparation (INV-04)
 
@@ -178,6 +180,7 @@ image environment variable, or build configuration.
 | `DJANGO_DEBUG` | Defaults to `False`; use `1` for local development | Set to `False` |
 | `DJANGO_ALLOWED_HOSTS` | Defaults to `localhost,127.0.0.1` | Exact Cloud Run hostname, without scheme or path; no wildcard |
 | `DJANGO_STATIC_URL` | Defaults to `/static/` | Keep `/static/` for the initial deployment |
+| `DJANGO_SITE_BASE_URL` | Defaults to `https://pauleaster.dev` | Canonical home URL; this setting does not configure DNS or a custom domain |
 | `DJANGO_TRUSTED_PROXY_SSL_HEADER` | Defaults to `False` | Set to `True` behind Cloud Run's trusted proxy |
 | `PORT` | Gunicorn fallback is `8080` | Supplied by Cloud Run; Gunicorn binds to this value |
 
@@ -196,6 +199,10 @@ configured together.
 
 ### Docker image (INV-05)
 
+The image IDs, vulnerability findings and runtime checks recorded below belong
+to the earlier INV-05 release candidate, before the presentation replacement.
+They are historical evidence, not validation of the current image.
+
 The single-stage Dockerfile builds for Linux/amd64 on the official
 `python:3.12.16-slim-trixie` image, pinned to verified manifest digest
 `sha256:4a68d3169325c47e1bafbb86425220f03fbdff6f079a419e8d39407183288217`,
@@ -203,11 +210,12 @@ and applies available Debian package
 updates during the build, installs the project editably from
 `pyproject.toml` without development extras, collects static files at build
 time using a non-secret placeholder, and runs Gunicorn as UID/GID 10001. The
-restricted `.dockerignore` retains the application, content, templates,
-configuration, original static assets and `themes/karzok/LICENSE`; the theme
-source, tests, `.env` files, local environments and generated `staticfiles/`
-are excluded. Keep the initialized Karzok submodule available so its licence
-can be copied into the image.
+restricted `.dockerignore` retains the application, content, templates and
+static media required by Django while excluding tests, `.env` files, local
+environments and generated `staticfiles/`. The build has no legacy
+site-generator configuration or Sass sources. Normalize.css, Fontsource fonts
+and KaTeX remain separate third-party components with their own licensing
+terms.
 
 `runtime-constraints.txt` pins the eight runtime dependency versions verified
 locally; `pyproject.toml` remains the authoritative dependency declaration.
@@ -262,9 +270,9 @@ The digest-pinned base reference prevents the Dockerfile from silently
 following a changed tag:
 
 ```sh
-docker build --pull --no-cache --platform=linux/amd64 \
-  --tag pauleaster-django:inv05-trixie .
-docker scout cves --platform linux/amd64 pauleaster-django:inv05-trixie
+docker build --pull --platform=linux/amd64 \
+  --tag pauleaster-django:inv0625-presentation .
+docker scout cves --platform linux/amd64 pauleaster-django:inv0625-presentation
 ```
 
 For a local production-mode check, this command generates a disposable
@@ -274,7 +282,7 @@ them in the image or build arguments.
 
 ```sh
 DJANGO_SECRET_KEY="$(.venv/bin/python -c 'import secrets; print(secrets.token_urlsafe(50))')" \
-docker run --name pauleaster-django-inv05-trixie \
+docker run --name pauleaster-django-presentation \
   --publish 127.0.0.1:8002:8080 \
   --env DJANGO_SECRET_KEY \
   --env DJANGO_DEBUG=False \
@@ -282,17 +290,17 @@ docker run --name pauleaster-django-inv05-trixie \
   --env DJANGO_STATIC_URL=/static/ \
   --env DJANGO_TRUSTED_PROXY_SSL_HEADER=True \
   --env PORT=8080 \
-  pauleaster-django:inv05-trixie
+  pauleaster-django:inv0625-presentation
 ```
 
 Check the image identity and configured non-root account with
-`docker image inspect` and `docker exec pauleaster-django-inv05-trixie id`. The
+`docker image inspect` and `docker exec pauleaster-django-presentation id`. The
 existing environment-variable contract above applies; the local command
 supplies the temporary key at runtime. After startup, use
-`docker logs pauleaster-django-inv05-trixie` to inspect Gunicorn output. Stop the
+`docker logs pauleaster-django-presentation` to inspect Gunicorn output. Stop the
 foreground container with Ctrl+C; it is deliberately not auto-removed, so its
 container metadata and logs remain available for inspection. Remove it only
-when the owner chooses, using `docker rm pauleaster-django-inv05-trixie`.
+when the owner chooses, using `docker rm pauleaster-django-presentation`.
 
 Verify `/`, `/appdev/`, `/astrophysics/`, `/datascience/`, `/webdevelopment/`
 and `/contact/` on `127.0.0.1:8002`, plus the production 404, static MIME and
@@ -304,7 +312,7 @@ installation resolved to `/app`; required runtime files were root-owned and
 readable, and development files and GitHub Pages `CNAME` were absent. All six
 pages returned 200; production 404, legacy redirects, static MIME/cache
 headers, exact 16-byte MP4 range, invalid-Host rejection, CSRF rejection and
-forwarded-HTTPS/HSTS checks passed. The final release container
+forwarded-HTTPS/HSTS checks passed. The earlier INV-05 release container
 `pauleaster-django-inv05-release` was verified against image ID
 `sha256:0714213fc948a701a97552e1d357b70db22a2a9298a114b1fdc118986027be99`,
 Linux/amd64, running as UID/GID 10001. Gunicorn 27.0.1 started its worker
@@ -319,3 +327,12 @@ localhost-published port exposure; although this command binds to 127.0.0.1,
 perform local checks on a trusted network and do not assume the old daemon
 provides Docker 28's isolation guarantees. This work does not upgrade Docker
 or change host firewall rules.
+
+## Licensing
+
+The root [LICENSE](./LICENSE) applies to original source code and website
+content or media only to the extent that Paul Easter holds the relevant
+copyright. It does not relicense third-party software, fonts, or media; those
+remain subject to their own licences and notices. Review ownership and
+licensing separately before redistributing any content or asset that was not
+created by the copyright holder.

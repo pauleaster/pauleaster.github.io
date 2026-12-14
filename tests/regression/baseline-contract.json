@@ -2,7 +2,6 @@
   "contract_version": 1,
   "provenance": {
     "repository": "pauleaster/pauleaster.github.io",
-    "baseline_branch": "baseline/zola-production",
     "baseline_commit": "384538099cdb2a72fdcef21865695a62777916e5",
     "baseline_date": "2023-07-31",
     "baseline_commit_message": "Deploy pauleaster/pauleaster.github.io to pauleaster/pauleaster.github.io:gh-pages",
@@ -20,7 +19,6 @@
     {
       "path": "/",
       "source": "content/_index.md",
-      "template": "templates/index.html -> themes/karzok/templates/index.html",
       "baseline_file": "index.html",
       "observed_http_status": 200,
       "title": "",
@@ -30,7 +28,6 @@
     {
       "path": "/appdev/",
       "source": "content/appdev.md",
-      "template": "themes/karzok/templates/page.html",
       "baseline_file": "appdev/index.html",
       "observed_http_status": 200,
       "title": "Application development",
@@ -52,7 +49,6 @@
     {
       "path": "/astrophysics/",
       "source": "content/astrophysics.md",
-      "template": "themes/karzok/templates/page.html",
       "baseline_file": "astrophysics/index.html",
       "observed_http_status": 200,
       "title": "Astrophysics",
@@ -64,7 +60,6 @@
     {
       "path": "/datascience/",
       "source": "content/datascience.md",
-      "template": "themes/karzok/templates/page.html",
       "baseline_file": "datascience/index.html",
       "observed_http_status": 200,
       "title": "Data Science",
@@ -89,7 +84,6 @@
     {
       "path": "/webdevelopment/",
       "source": "content/webdevelopment.md",
-      "template": "themes/karzok/templates/page.html",
       "baseline_file": "webdevelopment/index.html",
       "observed_http_status": 200,
       "title": "Web development",
@@ -109,7 +103,6 @@
     {
       "path": "/documentation/",
       "source": "content/documentation.md",
-      "template": "themes/karzok/templates/page.html",
       "baseline_file": "documentation/index.html",
       "observed_http_status": 200,
       "title": "Software Documentation",
@@ -125,7 +118,6 @@
     {
       "path": "/contact/",
       "source": "content/contact/_index.md",
-      "template": "templates/contact.html -> themes/karzok/templates/index.html",
       "baseline_file": "contact/index.html",
       "observed_http_status": 200,
       "title": "",

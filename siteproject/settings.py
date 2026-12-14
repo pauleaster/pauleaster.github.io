@@ -30,6 +30,9 @@ if not SECRET_KEY:
     raise ImproperlyConfigured("Set DJANGO_SECRET_KEY in the environment.")
 
 DEBUG = _environment_bool("DJANGO_DEBUG", default=False)
+SITE_BASE_URL = os.environ.get("DJANGO_SITE_BASE_URL", "https://pauleaster.dev").rstrip(
+    "/"
+)
 SECURE_PROXY_SSL_HEADER = trusted_proxy_ssl_header()
 SECURE_HSTS_SECONDS = 0 if DEBUG else 31536000
 SECURE_HSTS_INCLUDE_SUBDOMAINS = False

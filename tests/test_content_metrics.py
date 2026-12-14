@@ -29,7 +29,7 @@ def clear_content_cache():
         ("appdev", 1352),
         ("astrophysics", 40),
         ("datascience", 1029),
-        ("webdevelopment", 153),
+        ("webdevelopment", 208),
     ],
 )
 def test_current_word_counts_use_rendered_content(slug: str, expected: int) -> None:
@@ -42,7 +42,7 @@ def test_current_word_counts_use_rendered_content(slug: str, expected: int) -> N
         ("/appdev/", "1352 words", "7 minutes to read"),
         ("/astrophysics/", "40 words", "1 minute to read"),
         ("/datascience/", "1029 words", "6 minutes to read"),
-        ("/webdevelopment/", "153 words", "1 minute to read"),
+        ("/webdevelopment/", "208 words", "2 minutes to read"),
     ],
 )
 def test_content_pages_render_dynamic_metrics(
@@ -92,16 +92,15 @@ def test_reloading_changed_content_recalculates_metrics(
         "# One\n\nA [linked label](/appdev/) and `code`.\n",
         encoding="utf-8",
     )
-    (tmp_path / "config.toml").write_text(
-        'base_url = "https://pauleaster.dev"\n'
-        "[extra]\nmenu = []\nheader = []\n",
-        encoding="utf-8",
-    )
     monkeypatch.setattr(
         content, "PAGE_SOURCES", (PageSource("appdev", "content/example.md"),)
     )
+    monkeypatch.setattr(content, "_MENU_ITEMS", ())
+    monkeypatch.setattr(content, "_HEADER_ITEMS", ())
 
-    with override_settings(BASE_DIR=tmp_path):
+    with override_settings(
+        BASE_DIR=tmp_path, SITE_BASE_URL="https://pauleaster.dev"
+    ):
         first_count = get_site_content().pages_by_slug["appdev"].word_count
         source_path.write_text(
             source_path.read_text(encoding="utf-8") + "\n\nThree new words.\n",

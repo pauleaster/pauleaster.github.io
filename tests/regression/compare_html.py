@@ -1,4 +1,4 @@
-"""Compare Django-rendered pages with an explicitly supplied Zola baseline."""
+"""Compare Django-rendered pages with an explicitly supplied HTML baseline."""
 
 import argparse
 import difflib
@@ -312,7 +312,7 @@ def compare_baseline(baseline: str) -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Compare Django-rendered pages with an explicit Zola baseline."
+        description="Compare Django-rendered pages with a historical HTML baseline."
     )
     parser.add_argument(
         "--baseline",

@@ -3,7 +3,6 @@
 !manage.py
 !pyproject.toml
 !runtime-constraints.txt
-!config.toml
 !siteproject/
 !siteproject/**
 !website/
@@ -14,9 +13,6 @@
 !templates/**
 !static/
 !static/**
-!themes/
-!themes/karzok/
-!themes/karzok/LICENSE
 
 # Keep local, generated, and secret-bearing files excluded.
 **/.git
@@ -32,4 +28,3 @@
 **/staticfiles/
 /tests/
 /tests/**
-/static/CNAME
