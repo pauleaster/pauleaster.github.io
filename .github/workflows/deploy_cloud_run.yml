@@ -333,11 +333,26 @@ jobs:
           printf 'traffic_percent=%s\n' "$traffic_percent" >> "$GITHUB_OUTPUT"
           echo "Ready revision ${revision} is running ${revision_image} and receives 100% of service traffic."
 
+      - name: Acquire Cloud Run smoke-test ID token
+        id: smoke_auth
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: projects/1065889383082/locations/global/workloadIdentityPools/github-actions/providers/github
+          service_account: website-deploy@pauleaster-website.iam.gserviceaccount.com
+          token_format: id_token
+          id_token_audience: https://website-gxlzo3ncua-km.a.run.app
+          id_token_include_email: true
+          create_credentials_file: false
+          export_environment_variables: false
+          cleanup_credentials: false
+
       - name: Smoke test public application and static assets
         env:
           BASE_URL: ${{ env.CLOUD_RUN_URL }}
+          CLOUD_RUN_ID_TOKEN: ${{ steps.smoke_auth.outputs.id_token }}
         run: |
           set -euo pipefail
+          set +x
           response_file="$(mktemp)"
           trap 'rm -f "$response_file"' EXIT
 
@@ -350,6 +365,7 @@ jobs:
             for attempt in 1 2 3 4 5; do
               if actual="$(curl --silent --show-error \
                 --connect-timeout 8 --max-time 20 \
+                --header "X-Serverless-Authorization: Bearer ${CLOUD_RUN_ID_TOKEN}" \
                 --output "$response_file" --write-out '%{http_code}' \
                 "${BASE_URL}${path}")"; then
                 if [[ "$actual" == "$expected" ]]; then
@@ -382,6 +398,7 @@ jobs:
             for attempt in 1 2 3 4 5; do
               if response="$(curl --silent --show-error \
                 --connect-timeout 8 --max-time 20 \
+                --header "X-Serverless-Authorization: Bearer ${CLOUD_RUN_ID_TOKEN}" \
                 --output "$response_file" \
                 --write-out '%{http_code} %{content_type}' \
                 "${BASE_URL}${path}")"; then
