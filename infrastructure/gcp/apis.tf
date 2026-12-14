@@ -4,6 +4,8 @@ resource "google_project_service" "required_apis" {
     "run.googleapis.com",
     "secretmanager.googleapis.com",
     "iam.googleapis.com",
+    "iamcredentials.googleapis.com",
+    "sts.googleapis.com",
     "billingbudgets.googleapis.com",
     "cloudresourcemanager.googleapis.com",
     "cloudbilling.googleapis.com"
@@ -17,4 +19,9 @@ resource "google_project_service" "required_apis" {
 moved {
   from = google_project_service.artifact_registry
   to   = google_project_service.required_apis["artifactregistry.googleapis.com"]
+}
+
+import {
+  to = google_project_service.required_apis["iamcredentials.googleapis.com"]
+  id = "pauleaster-website/iamcredentials.googleapis.com"
 }

@@ -11,6 +11,11 @@ resource "google_cloud_run_v2_service" "website" {
   ingress              = "INGRESS_TRAFFIC_ALL"
   invoker_iam_disabled = true
 
+  lifecycle {
+    ignore_changes = [
+      template[0].containers[0].image
+    ]
+  }
   scaling {
     min_instance_count = 0
     max_instance_count = 1
