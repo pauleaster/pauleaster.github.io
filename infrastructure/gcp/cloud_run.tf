@@ -9,7 +9,7 @@ resource "google_cloud_run_v2_service" "website" {
   location             = local.cloud_run_region
   deletion_protection  = true
   ingress              = "INGRESS_TRAFFIC_ALL"
-  invoker_iam_disabled = true
+  invoker_iam_disabled = false
 
   lifecycle {
     ignore_changes = [
