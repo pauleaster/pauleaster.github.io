@@ -1,0 +1,331 @@
+name: Deploy Django to Cloud Run
+
+on:
+  push:
+    branches:
+      - production/django
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloud-run-production
+  cancel-in-progress: false
+
+env:
+  GCP_PROJECT_ID: pauleaster-website
+  GCP_REGION: australia-southeast2
+  CLOUD_RUN_SERVICE: website
+  ARTIFACT_REGISTRY_HOST: australia-southeast2-docker.pkg.dev
+  IMAGE: australia-southeast2-docker.pkg.dev/pauleaster-website/website/django
+  CLOUD_RUN_URL: https://website-1065889383082.australia-southeast2.run.app
+
+jobs:
+  validate:
+    name: Validate exact production commit
+    if: github.ref == 'refs/heads/production/django'
+    uses: ./.github/workflows/django-validation.yml
+    permissions:
+      contents: read
+
+  deploy:
+    name: Publish image and deploy Cloud Run revision
+    if: github.ref == 'refs/heads/production/django'
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Check out exact application commit
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Build Linux/amd64 production image
+        run: docker build --platform=linux/amd64 --tag "${IMAGE}:${GITHUB_SHA}" .
+
+      - name: Authenticate to Google Cloud using Workload Identity Federation
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: projects/1065889383082/locations/global/workloadIdentityPools/github-actions/providers/github
+          service_account: website-deploy@pauleaster-website.iam.gserviceaccount.com
+          create_credentials_file: true
+          cleanup_credentials: true
+
+      - name: Set up Google Cloud CLI
+        uses: google-github-actions/setup-gcloud@e427ad8a34f8676edf47cf7d7925499adf3eb74f # v2.2.1
+        with:
+          project_id: ${{ env.GCP_PROJECT_ID }}
+
+      - name: Authenticate Docker to Artifact Registry
+        run: gcloud auth configure-docker "${ARTIFACT_REGISTRY_HOST}" --quiet
+
+      - name: Publish commit-tagged image and resolve digest
+        id: image
+        run: |
+          set -euo pipefail
+          tagged_image="${IMAGE}:${GITHUB_SHA}"
+          docker push "$tagged_image"
+
+          digest=""
+          for attempt in 1 2 3 4 5; do
+            if digest="$(gcloud artifacts docker images describe "$tagged_image" \
+              --project "$GCP_PROJECT_ID" \
+              --format='value(image_summary.digest)')"; then
+              if [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+                break
+              fi
+            fi
+            if [[ "$attempt" -lt 5 ]]; then
+              echo "Artifact Registry has not returned the image digest yet (attempt ${attempt}/5)." >&2
+              sleep 2
+            fi
+          done
+
+          if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "Failed to resolve a valid Artifact Registry image digest." >&2
+            exit 1
+          fi
+
+          immutable_image="${IMAGE}@${digest}"
+          printf 'digest=%s\n' "$digest" >> "$GITHUB_OUTPUT"
+          printf 'immutable_image=%s\n' "$immutable_image" >> "$GITHUB_OUTPUT"
+          echo "Published image: ${immutable_image}"
+
+      - name: Update existing Cloud Run service image
+        env:
+          IMAGE_TO_DEPLOY: ${{ steps.image.outputs.immutable_image }}
+        run: |
+          gcloud run services update "$CLOUD_RUN_SERVICE" \
+            --project "$GCP_PROJECT_ID" \
+            --region "$GCP_REGION" \
+            --image "$IMAGE_TO_DEPLOY" \
+            --quiet
+
+      - name: Verify ready revision uses the digest and receives all traffic
+        id: revision
+        env:
+          EXPECTED_IMAGE: ${{ steps.image.outputs.immutable_image }}
+        run: |
+          set -euo pipefail
+          service_json="$(gcloud run services describe "$CLOUD_RUN_SERVICE" \
+            --project "$GCP_PROJECT_ID" \
+            --region "$GCP_REGION" \
+            --format=json)"
+          revision="$(printf '%s' "$service_json" | python3 -c '
+          import json
+          import sys
+
+          service = json.load(sys.stdin)
+          status = service.get("status", {})
+          revision = (
+              status.get("latestReadyRevisionName")
+              or status.get("latestReadyRevision")
+              or status.get("latest_ready_revision_name")
+              or status.get("latest_ready_revision")
+              or ""
+          )
+          print(revision.rsplit("/", 1)[-1])
+          ')"
+          if [[ -z "$revision" ]]; then
+            echo "Cloud Run did not report a ready revision after deployment." >&2
+            exit 1
+          fi
+
+          revision_json="$(gcloud run revisions describe "$revision" \
+            --project "$GCP_PROJECT_ID" \
+            --region "$GCP_REGION" \
+            --format=json)"
+          revision_image="$(printf '%s' "$revision_json" | python3 -c '
+          import json
+          import sys
+
+          revision = json.load(sys.stdin)
+          containers = (
+              revision.get("spec", {}).get("containers")
+              or revision.get("containers")
+              or []
+          )
+          if not containers or not containers[0].get("image"):
+              raise SystemExit("Could not read the ready revision image.")
+          print(containers[0]["image"])
+          ')"
+          if [[ "$revision_image" != "$EXPECTED_IMAGE" ]]; then
+            echo "Ready revision image did not match the published digest." >&2
+            echo "Expected: ${EXPECTED_IMAGE}" >&2
+            echo "Actual: ${revision_image}" >&2
+            exit 1
+          fi
+
+          traffic_percent="$(printf '%s' "$service_json" | EXPECTED_REVISION="$revision" python3 -c '
+          import json
+          import os
+          import sys
+
+          service = json.load(sys.stdin)
+          status = service.get("status", {})
+          ready_revision = (
+              status.get("latestReadyRevisionName")
+              or status.get("latestReadyRevision")
+              or status.get("latest_ready_revision_name")
+              or status.get("latest_ready_revision")
+              or ""
+          )
+          ready_revision = ready_revision.rsplit("/", 1)[-1]
+          traffic = status.get("traffic")
+          if traffic is None:
+              traffic = (
+                  service.get("trafficStatuses")
+                  or service.get("traffic_statuses")
+              )
+          if traffic is None:
+              raise SystemExit("Cloud Run did not return active traffic status.")
+
+          expected_revision = os.environ["EXPECTED_REVISION"]
+          expected_traffic = 0
+          for target in traffic:
+              target_revision = (
+                  target.get("revisionName")
+                  or target.get("revision_name")
+                  or target.get("revision")
+                  or ""
+              )
+              target_revision = target_revision.rsplit("/", 1)[-1]
+              latest_revision = (
+                  target.get("latestRevision") is True
+                  or target.get("latest_revision") is True
+                  or target.get("type") == "TRAFFIC_TARGET_ALLOCATION_TYPE_LATEST"
+              )
+              if target_revision == expected_revision or (
+                  latest_revision and expected_revision == ready_revision
+              ):
+                  expected_traffic += int(target.get("percent") or 0)
+
+          print(expected_traffic)
+          ')"
+          if [[ "$traffic_percent" != "100" ]]; then
+            echo "Ready revision ${revision} receives ${traffic_percent}% of traffic; expected 100%." >&2
+            echo "Traffic allocation was not changed." >&2
+            exit 1
+          fi
+
+          printf 'name=%s\n' "$revision" >> "$GITHUB_OUTPUT"
+          printf 'traffic_percent=%s\n' "$traffic_percent" >> "$GITHUB_OUTPUT"
+          echo "Ready revision ${revision} is running ${revision_image} and receives 100% of service traffic."
+
+      - name: Smoke test public application and static assets
+        env:
+          BASE_URL: ${{ env.CLOUD_RUN_URL }}
+        run: |
+          set -euo pipefail
+          response_file="$(mktemp)"
+          trap 'rm -f "$response_file"' EXIT
+
+          check_status() {
+            local path="$1"
+            local expected="$2"
+            local attempt
+            local actual
+
+            for attempt in 1 2 3 4 5; do
+              if actual="$(curl --silent --show-error \
+                --connect-timeout 8 --max-time 20 \
+                --output "$response_file" --write-out '%{http_code}' \
+                "${BASE_URL}${path}")"; then
+                if [[ "$actual" == "$expected" ]]; then
+                  printf 'PASS %s returned HTTP %s\n' "$path" "$expected"
+                  return 0
+                fi
+              else
+                actual="000"
+              fi
+
+              if [[ "$attempt" -lt 5 ]]; then
+                echo "Waiting for ${path}: expected HTTP ${expected}, got ${actual} (attempt ${attempt}/5)." >&2
+                sleep 3
+              fi
+            done
+
+            echo "Smoke test failed for ${path}: expected HTTP ${expected}, got ${actual}." >&2
+            return 1
+          }
+
+          check_asset() {
+            local path="$1"
+            local expected_type="$2"
+            local attempt
+            local response
+            local status
+            local content_type
+            local mime_matches
+
+            for attempt in 1 2 3 4 5; do
+              if response="$(curl --silent --show-error \
+                --connect-timeout 8 --max-time 20 \
+                --output "$response_file" \
+                --write-out '%{http_code} %{content_type}' \
+                "${BASE_URL}${path}")"; then
+                status="${response%% *}"
+                content_type="${response#* }"
+                mime_matches=false
+                if [[ "$expected_type" == "javascript" ]]; then
+                  if [[ "$content_type" == text/javascript* || "$content_type" == application/javascript* ]]; then
+                    mime_matches=true
+                  fi
+                elif [[ "$content_type" == "$expected_type"* ]]; then
+                  mime_matches=true
+                fi
+                if [[ "$status" == "200" && "$mime_matches" == "true" ]]; then
+                  printf 'PASS %s returned HTTP 200 (%s)\n' "$path" "$content_type"
+                  return 0
+                fi
+              else
+                status="000"
+                content_type="unavailable"
+              fi
+
+              if [[ "$attempt" -lt 5 ]]; then
+                echo "Waiting for ${path}: expected HTTP 200 ${expected_type}, got ${status} ${content_type} (attempt ${attempt}/5)." >&2
+                sleep 3
+              fi
+            done
+
+            echo "Static asset smoke test failed for ${path}: got ${status} ${content_type}." >&2
+            return 1
+          }
+
+          for path in / /appdev/ /astrophysics/ /datascience/ /webdevelopment/ /contact/; do
+            check_status "$path" 200
+          done
+
+          check_status /_gha-smoke-test-not-found/ 404
+          if ! grep -Fq "404 Page Not Found" "$response_file"; then
+            echo "Unknown path did not return the custom 404 page." >&2
+            exit 1
+          fi
+
+          check_asset /static/main.css "text/css"
+          check_asset /static/math.js "javascript"
+          check_asset /static/BWPrimaryFrequency2sigma.jpg "image/jpeg"
+
+      - name: Write deployment summary
+        if: always() && steps.revision.outcome == 'success'
+        env:
+          DEPLOYED_REVISION: ${{ steps.revision.outputs.name }}
+          IMAGE_DIGEST: ${{ steps.image.outputs.digest }}
+          TRAFFIC_PERCENT: ${{ steps.revision.outputs.traffic_percent }}
+        run: |
+          {
+            echo "## Cloud Run deployment"
+            echo
+            echo "- Commit: \`${GITHUB_SHA}\`"
+            echo "- Image digest: \`${IMAGE_DIGEST}\`"
+            echo "- Revision: \`${DEPLOYED_REVISION}\`"
+            echo "- Traffic: ${TRAFFIC_PERCENT}% to the ready revision"
+            echo "- Application URL: ${CLOUD_RUN_URL}/"
+          } >> "$GITHUB_STEP_SUMMARY"

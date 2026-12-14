@@ -22,11 +22,15 @@ service and its supporting GCP infrastructure are managed with Terraform.
 
 # Deployment status
 
-The Django application has been deployed to Cloud Run. GitHub Actions currently
-runs Django checks, Ruff, pytest, and a production Docker build on the
-`development/django` branch; it does not publish an image or deploy a Cloud Run
-revision. Automated GCP authentication and application deployment remain
-planned work.
+The Django application has been deployed to Cloud Run. GitHub Actions runs
+Django system checks, Ruff, pytest, and Linux/amd64 production image builds on
+pushes to the development and production branches, plus pull requests targeting
+production. The production workflow validates the exact commit, authenticates
+through Workload Identity Federation, publishes an image tagged with the full
+commit SHA, and updates the existing Cloud Run service by immutable digest. It
+then verifies that the ready revision receives all service traffic and runs
+non-destructive HTTP smoke tests. This describes the configured workflow; it
+does not assert that an automated production deployment has succeeded.
 
 The `pauleaster.dev` custom domain remains on the existing GitHub Pages
 deployment and is not yet connected to the Django Cloud Run service. The AWS

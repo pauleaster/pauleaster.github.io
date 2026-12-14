@@ -36,6 +36,7 @@ db.sqlite3-journal
 .env
 .env.*
 !.env.example
+gha-creds-*.json
 
 # Operating system files
 .DS_Store

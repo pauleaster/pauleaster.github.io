@@ -29,7 +29,7 @@ def clear_content_cache():
         ("appdev", 1352),
         ("astrophysics", 40),
         ("datascience", 1029),
-        ("webdevelopment", 208),
+        ("webdevelopment", 261),
     ],
 )
 def test_current_word_counts_use_rendered_content(slug: str, expected: int) -> None:
@@ -42,7 +42,7 @@ def test_current_word_counts_use_rendered_content(slug: str, expected: int) -> N
         ("/appdev/", "1352 words", "7 minutes to read"),
         ("/astrophysics/", "40 words", "1 minute to read"),
         ("/datascience/", "1029 words", "6 minutes to read"),
-        ("/webdevelopment/", "208 words", "2 minutes to read"),
+        ("/webdevelopment/", "261 words", "2 minutes to read"),
     ],
 )
 def test_content_pages_render_dynamic_metrics(
