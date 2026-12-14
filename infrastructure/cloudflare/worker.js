@@ -17,6 +17,35 @@ let cachedSigningKey;
 let cachedSigningKeyId;
 let cachedIdToken;
 
+class AuthDiagnostic extends Error {
+    constructor(code, details = {}) {
+        super(code);
+        this.code = code;
+        this.status = details.status;
+        this.claim = details.claim;
+    }
+}
+
+function logAuthenticationFailure(error) {
+    if (!(error instanceof AuthDiagnostic)) {
+        console.error("Cloud Run authentication failed. code=AUTH_UNEXPECTED_FAILURE");
+        return;
+    }
+    if (error.code === "AUTH_TOKEN_ENDPOINT_HTTP_REJECTED") {
+        console.error(
+            `Cloud Run authentication failed. code=${error.code} status=${error.status}`,
+        );
+        return;
+    }
+    if (error.code === "AUTH_ID_TOKEN_CLAIM_REJECTED") {
+        console.error(
+            `Cloud Run authentication failed. code=${error.code} claim=${error.claim}`,
+        );
+        return;
+    }
+    console.error(`Cloud Run authentication failed. code=${error.code}`);
+}
+
 const HOP_BY_HOP_HEADERS = new Set([
     "connection",
     "keep-alive",
@@ -74,7 +103,7 @@ function readServiceAccountCredentials(source) {
     try {
         credentials = JSON.parse(source);
     } catch {
-        throw new Error("Invalid service account credentials.");
+        throw new AuthDiagnostic("AUTH_CREDENTIAL_JSON_PARSE_FAILED");
     }
 
     if (
@@ -91,18 +120,23 @@ function readServiceAccountCredentials(source) {
         || typeof credentials.private_key !== "string"
         || credentials.token_uri !== TOKEN_ENDPOINT
     ) {
-        throw new Error("Invalid service account credentials.");
+        throw new AuthDiagnostic("AUTH_CREDENTIAL_FIELDS_INVALID");
     }
 
     const pem = /^-----BEGIN PRIVATE KEY-----\s*([A-Za-z0-9+/=\s]+?)\s*-----END PRIVATE KEY-----$/
         .exec(credentials.private_key);
-    if (!pem) throw new Error("Invalid service account private key.");
+    if (!pem) throw new AuthDiagnostic("AUTH_PRIVATE_KEY_PEM_DECODE_FAILED");
 
     const encodedKey = pem[1].replace(/\s/g, "");
     if (!/^[A-Za-z0-9+/]+={0,2}$/.test(encodedKey) || encodedKey.length % 4 !== 0) {
-        throw new Error("Invalid service account private key.");
+        throw new AuthDiagnostic("AUTH_PRIVATE_KEY_PEM_DECODE_FAILED");
     }
-    const binaryKey = atob(encodedKey);
+    let binaryKey;
+    try {
+        binaryKey = atob(encodedKey);
+    } catch {
+        throw new AuthDiagnostic("AUTH_PRIVATE_KEY_PEM_DECODE_FAILED");
+    }
     const keyBytes = Uint8Array.from(binaryKey, (character) => character.charCodeAt(0));
 
     return {
@@ -117,13 +151,18 @@ async function importSigningKey(credentials) {
         return cachedSigningKey;
     }
 
-    const key = await crypto.subtle.importKey(
-        "pkcs8",
-        credentials.privateKeyBytes,
-        { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
-        false,
-        ["sign"],
-    );
+    let key;
+    try {
+        key = await crypto.subtle.importKey(
+            "pkcs8",
+            credentials.privateKeyBytes,
+            { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
+            false,
+            ["sign"],
+        );
+    } catch {
+        throw new AuthDiagnostic("AUTH_PRIVATE_KEY_IMPORT_FAILED");
+    }
     cachedSigningKey = key;
     cachedSigningKeyId = credentials.privateKeyId;
     return key;
@@ -144,39 +183,62 @@ async function createSignedAssertion(credentials, signingKey, nowSeconds) {
         target_audience: TOKEN_AUDIENCE,
     }));
     const signingInput = `${header}.${claims}`;
-    const signature = await crypto.subtle.sign(
-        "RSASSA-PKCS1-v1_5",
-        signingKey,
-        new TextEncoder().encode(signingInput),
-    );
+    let signature;
+    try {
+        signature = await crypto.subtle.sign(
+            "RSASSA-PKCS1-v1_5",
+            signingKey,
+            new TextEncoder().encode(signingInput),
+        );
+    } catch {
+        throw new AuthDiagnostic("AUTH_ASSERTION_SIGN_FAILED");
+    }
     return `${signingInput}.${base64UrlEncode(new Uint8Array(signature))}`;
 }
 
 function validateIdToken(token, nowSeconds) {
-    if (typeof token !== "string") throw new Error("Missing Google ID token.");
+    if (typeof token !== "string") {
+        throw new AuthDiagnostic("AUTH_ID_TOKEN_STRUCTURE_INVALID");
+    }
     const parts = token.split(".");
     if (parts.length !== 3 || parts.some((part) => part.length === 0)) {
-        throw new Error("Malformed Google ID token.");
+        throw new AuthDiagnostic("AUTH_ID_TOKEN_STRUCTURE_INVALID");
     }
 
-    const header = decodeJwtObject(parts[0]);
-    const claims = decodeJwtObject(parts[1]);
-    base64UrlDecode(parts[2]);
+    let header;
+    let claims;
+    try {
+        header = decodeJwtObject(parts[0]);
+        claims = decodeJwtObject(parts[1]);
+        base64UrlDecode(parts[2]);
+    } catch {
+        throw new AuthDiagnostic("AUTH_ID_TOKEN_STRUCTURE_INVALID");
+    }
 
     if (
         header.alg !== "RS256"
         || (header.typ !== undefined && header.typ !== "JWT")
-        || !["https://accounts.google.com", "accounts.google.com"].includes(claims.iss)
-        || claims.aud !== TOKEN_AUDIENCE
-        || typeof claims.sub !== "string"
-        || claims.sub.length === 0
-        || !Number.isSafeInteger(claims.iat)
-        || claims.iat > nowSeconds + 60
-        || !Number.isSafeInteger(claims.exp)
+    ) {
+        throw new AuthDiagnostic("AUTH_ID_TOKEN_STRUCTURE_INVALID");
+    }
+    if (!["https://accounts.google.com", "accounts.google.com"].includes(claims.iss)) {
+        throw new AuthDiagnostic("AUTH_ID_TOKEN_CLAIM_REJECTED", { claim: "iss" });
+    }
+    if (claims.aud !== TOKEN_AUDIENCE) {
+        throw new AuthDiagnostic("AUTH_ID_TOKEN_CLAIM_REJECTED", { claim: "aud" });
+    }
+    if (typeof claims.sub !== "string" || claims.sub.length === 0) {
+        throw new AuthDiagnostic("AUTH_ID_TOKEN_CLAIM_REJECTED", { claim: "sub" });
+    }
+    if (!Number.isSafeInteger(claims.iat) || claims.iat > nowSeconds + 60) {
+        throw new AuthDiagnostic("AUTH_ID_TOKEN_CLAIM_REJECTED", { claim: "iat" });
+    }
+    if (
+        !Number.isSafeInteger(claims.exp)
         || claims.exp <= nowSeconds + TOKEN_REFRESH_MARGIN_SECONDS
         || claims.exp <= claims.iat
     ) {
-        throw new Error("Invalid Google ID token claims.");
+        throw new AuthDiagnostic("AUTH_ID_TOKEN_CLAIM_REJECTED", { claim: "exp" });
     }
 
     return { value: token, expiresAt: claims.exp };
@@ -187,35 +249,47 @@ async function acquireIdToken(source) {
     const signingKey = await importSigningKey(credentials);
     const nowSeconds = Math.floor(Date.now() / 1000);
     const assertion = await createSignedAssertion(credentials, signingKey, nowSeconds);
-    const response = await fetch(TOKEN_ENDPOINT, {
-        method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body: new URLSearchParams({
-            grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
-            assertion,
-        }),
-        redirect: "manual",
-        cache: "no-store",
-    });
+    let response;
+    try {
+        response = await fetch(TOKEN_ENDPOINT, {
+            method: "POST",
+            headers: { "Content-Type": "application/x-www-form-urlencoded" },
+            body: new URLSearchParams({
+                grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+                assertion,
+            }),
+            redirect: "manual",
+            cache: "no-store",
+        });
+    } catch {
+        throw new AuthDiagnostic("AUTH_TOKEN_ENDPOINT_NETWORK_FAILED");
+    }
     if (response.status !== 200) {
-        throw new Error("Google token exchange failed.");
+        throw new AuthDiagnostic("AUTH_TOKEN_ENDPOINT_HTTP_REJECTED", {
+            status: response.status,
+        });
     }
 
-    const tokenResponse = await response.json();
+    let tokenResponse;
+    try {
+        tokenResponse = await response.json();
+    } catch {
+        throw new AuthDiagnostic("AUTH_TOKEN_RESPONSE_JSON_PARSE_FAILED");
+    }
     if (
         tokenResponse === null
         || typeof tokenResponse !== "object"
         || Array.isArray(tokenResponse)
         || (tokenResponse.token_type !== undefined && tokenResponse.token_type !== "Bearer")
     ) {
-        throw new Error("Invalid Google token response.");
+        throw new AuthDiagnostic("AUTH_TOKEN_RESPONSE_INVALID");
     }
     return validateIdToken(tokenResponse.id_token, Math.floor(Date.now() / 1000));
 }
 
 async function getIdToken(source) {
     if (typeof source !== "string" || source.length === 0) {
-        throw new Error("Google service account credentials are unavailable.");
+        throw new AuthDiagnostic("AUTH_CREDENTIAL_BINDING_MISSING");
     }
 
     const nowSeconds = Math.floor(Date.now() / 1000);
@@ -331,8 +405,8 @@ export default {
         let idToken;
         try {
             idToken = await getIdToken(env?.GCP_INVOKER_CREDENTIALS);
-        } catch {
-            console.error("Cloud Run authentication failed.");
+        } catch (error) {
+            logAuthenticationFailure(error);
             return gatewayError();
         }
 

@@ -70,6 +70,20 @@ function makeIdToken({
     ].join(".");
 }
 
+function credentialsWith(overrides = {}) {
+    return JSON.stringify({ ...JSON.parse(VALID_CREDENTIALS), ...overrides });
+}
+
+function captureDiagnostics(testContext) {
+    const messages = [];
+    testContext.mock.method(console, "error", (...values) => {
+        messages.push(values.map((value) => (
+            typeof value === "string" ? value : "[non-string diagnostic]"
+        )).join(" "));
+    });
+    return messages;
+}
+
 function mockUpstream(testContext, responseOrHandler, options = {}) {
     return testContext.mock.method(globalThis, "fetch", async (input, init) => {
         const requestUrl = new URL(input);
@@ -669,6 +683,113 @@ test("fails closed for missing or malformed service account credentials", async 
         assert.equal(response.status, 502);
         assert.equal(await response.text(), "Bad Gateway");
         assert.equal(upstreamCall(fetchMock), undefined);
+        t.mock.restoreAll();
+    }
+});
+
+test("reports distinct safe diagnostics for authentication failure stages", async (t) => {
+    const sensitiveMarker = "SYNTHETIC_AUTH_DIAGNOSTIC_SECRET";
+    const missingClientId = JSON.parse(VALID_CREDENTIALS);
+    delete missingClientId.client_id;
+    const cases = [
+        {
+            name: "missing binding",
+            credentials: null,
+            expected: "AUTH_CREDENTIAL_BINDING_MISSING",
+        },
+        {
+            name: "credential JSON parsing",
+            credentials: "{SYNTHETIC_AUTH_DIAGNOSTIC_SECRET",
+            expected: "AUTH_CREDENTIAL_JSON_PARSE_FAILED",
+        },
+        {
+            name: "credential field validation",
+            credentials: JSON.stringify(missingClientId),
+            expected: "AUTH_CREDENTIAL_FIELDS_INVALID",
+        },
+        {
+            name: "PEM decoding",
+            credentials: credentialsWith({ private_key: sensitiveMarker }),
+            expected: "AUTH_PRIVATE_KEY_PEM_DECODE_FAILED",
+        },
+        {
+            name: "private key import",
+            credentials: credentialsWith({
+                private_key: "-----BEGIN PRIVATE KEY-----\nAQID\n-----END PRIVATE KEY-----",
+            }),
+            expected: "AUTH_PRIVATE_KEY_IMPORT_FAILED",
+        },
+        {
+            name: "assertion signing",
+            expected: "AUTH_ASSERTION_SIGN_FAILED",
+            mockSigningFailure: true,
+        },
+        {
+            name: "token endpoint network request",
+            expected: "AUTH_TOKEN_ENDPOINT_NETWORK_FAILED",
+            tokenResponseHandler: () => {
+                throw new Error(sensitiveMarker);
+            },
+        },
+        {
+            name: "token endpoint HTTP rejection",
+            expected: "AUTH_TOKEN_ENDPOINT_HTTP_REJECTED status=403",
+            tokenResponse: new Response(sensitiveMarker, { status: 403 }),
+        },
+        {
+            name: "token response JSON parsing",
+            expected: "AUTH_TOKEN_RESPONSE_JSON_PARSE_FAILED",
+            tokenResponse: new Response(sensitiveMarker),
+        },
+        {
+            name: "token response fields",
+            expected: "AUTH_TOKEN_RESPONSE_INVALID",
+            tokenResponse: new Response(JSON.stringify([])),
+        },
+        {
+            name: "ID token structure",
+            expected: "AUTH_ID_TOKEN_STRUCTURE_INVALID",
+            tokenResponse: new Response(JSON.stringify({ id_token: sensitiveMarker })),
+        },
+        {
+            name: "ID token claim validation",
+            expected: "AUTH_ID_TOKEN_CLAIM_REJECTED claim=aud",
+            tokenResponse: new Response(JSON.stringify({
+                id_token: makeIdToken({ audience: sensitiveMarker }),
+            })),
+            forbiddenLogValue: sensitiveMarker,
+        },
+    ];
+
+    for (const diagnosticCase of cases) {
+        const messages = captureDiagnostics(t);
+        const worker = await loadWorker();
+        const fetchMock = mockUpstream(t, new Response("should not be called"), {
+            tokenResponse: diagnosticCase.tokenResponse,
+            tokenResponseHandler: diagnosticCase.tokenResponseHandler,
+        });
+        if (diagnosticCase.mockSigningFailure) {
+            t.mock.method(crypto.subtle, "sign", async () => {
+                throw new Error(sensitiveMarker);
+            });
+        }
+
+        const credentials = Object.hasOwn(diagnosticCase, "credentials")
+            ? diagnosticCase.credentials
+            : VALID_CREDENTIALS;
+        const response = await invoke(
+            worker,
+            new Request(`${PUBLIC_ORIGIN}/diagnostic`),
+            credentials,
+        );
+
+        assert.equal(response.status, 502, diagnosticCase.name);
+        assert.equal(await response.text(), "Bad Gateway", diagnosticCase.name);
+        assert.equal(messages.length, 1, diagnosticCase.name);
+        assert.ok(messages[0].includes(diagnosticCase.expected), diagnosticCase.name);
+        assert.ok(!messages[0].includes(sensitiveMarker), diagnosticCase.name);
+        assert.ok(!messages[0].includes("Error:"), diagnosticCase.name);
+        assert.equal(upstreamCall(fetchMock), undefined, diagnosticCase.name);
         t.mock.restoreAll();
     }
 });
